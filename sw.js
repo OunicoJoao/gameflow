@@ -8,7 +8,7 @@
  * "node scripts/versao.js" atualiza as duas linhas abaixo (a publicação no GitHub faz isso sozinha).
  */
 
-const VERSAO = "96863b93f895";
+const VERSAO = "5fd21d02a745";
 const ARQUIVOS = [
     "./",
     "manifest.webmanifest",
@@ -36,6 +36,7 @@ const ARQUIVOS = [
     "js/storage.js",
     "js/tela-backup.js",
     "js/tela-guia.js",
+    "js/tela-jogos.js",
     "js/tela-trofeus.js",
     "js/trofeus.js"
 ];

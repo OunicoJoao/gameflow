@@ -54,7 +54,14 @@ Bom saber:
 - **Troféus que você já ganhou:** entram como pendentes. Marque-os no app
 - **Outros sites:** também funciona com listas de nome e descrição. Se o site não disser o nível, toque nele para trocar
 
-### 4. Jogue
+### 4. Escolha o seu foco
+
+No botão dos quatro quadrados, **Todos os jogos**:
+
+- **Olho:** mostra ou tira um jogo da tela inicial. Cadastre quantos quiser e deixe à vista só os do momento
+- **Organizar:** arraste os jogos ou use as setas para definir a ordem da tela inicial
+
+### 5. Jogue
 
 Na tela inicial, role até o jogo e veja o **próximo passo**. Terminou? Abra o guia e toque em **Feito**.
 

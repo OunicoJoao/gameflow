@@ -36,13 +36,14 @@ const Backup = (function (Regras, Cores) {
     // ---------- Exportar ----------
 
     // imagens: { id: "data:image/..." }. Só vão as que algum jogo usa.
-    function montar(jogos, imagens, { paleta = [], agora = new Date() } = {}) {
+    function montar(jogos, imagens, { paleta = [], ordem = null, agora = new Date() } = {}) {
         const usadas = new Set(jogos.map((jogo) => jogo.capa.imagem).filter(Boolean));
         return {
             app: APP,
             versao: VERSAO,
             exportadoEm: agora.toISOString(),
             paleta,
+            ordem,
             jogos,
             imagens: Object.fromEntries(Object.entries(imagens).filter(([id]) => usadas.has(id)))
         };
@@ -57,7 +58,7 @@ const Backup = (function (Regras, Cores) {
     // ---------- Ler ----------
 
     /*
-     * Devolve { erro } ou { jogos, imagens, paleta, recusados }. "recusados" é quantos itens do arquivo
+     * Devolve { erro } ou { jogos, imagens, paleta, ordem, recusados }. "recusados" é quantos itens do arquivo
      * não puderam ser lidos como jogos.
      */
     function ler(texto) {
@@ -82,7 +83,7 @@ const Backup = (function (Regras, Cores) {
             : jogo));
 
         if (!jogos.length) return { erro: dados.jogos.length ? ERRO.INVALIDO : ERRO.VAZIO };
-        return { jogos, imagens, paleta: Cores.lerPaleta(dados.paleta), recusados: dados.jogos.length - jogos.length };
+        return { jogos, imagens, paleta: Cores.lerPaleta(dados.paleta), ordem: Regras.lerOrdem(dados.ordem), recusados: dados.jogos.length - jogos.length };
     }
 
     // ---------- Comparar e planejar ----------
@@ -92,8 +93,8 @@ const Backup = (function (Regras, Cores) {
      * Normalizar deixa os campos sempre na mesma ordem, para a comparação por texto valer.
      */
     function conteudo(jogo) {
-        const { nome, capa, cor, plataforma, situacao, secoes, trofeus } = Regras.normalizarJogo(jogo);
-        return JSON.stringify([nome, capa.url || capa.imagem, cor, plataforma, situacao, secoes, trofeus]);
+        const { nome, capa, cor, plataforma, situacao, visivel, secoes, trofeus } = Regras.normalizarJogo(jogo);
+        return JSON.stringify([nome, capa.url || capa.imagem, cor, plataforma, situacao, visivel, secoes, trofeus]);
     }
 
     // { novos, iguais, diferentes, soMeus }: listas com os jogos do arquivo, e os que só existem aqui
@@ -116,6 +117,14 @@ const Backup = (function (Regras, Cores) {
         return { salvar, excluir, total: meus.length + novos.length - excluir.length };
     }
 
+    /*
+     * A ordem dos jogos depois de importar. A do arquivo só vale se não há uma ordem minha a
+     * respeitar: ao substituir tudo ou em um aparelho ainda sem jogos.
+     */
+    function ordemDepois(minha, doArquivo, { modo, temJogos }) {
+        return modo === MODO.TUDO || !temJogos ? doArquivo : minha;
+    }
+
     // ---------- Lembrete ----------
 
     // Depois de 30 dias sem exportar, uma vez por semana. Sem jogos, não há o que lembrar.
@@ -126,7 +135,7 @@ const Backup = (function (Regras, Cores) {
         return semBackup && (!lembradoEm || agora.getTime() - Date.parse(lembradoEm) >= DIAS_ENTRE_LEMBRETES * DIA);
     }
 
-    return Object.freeze({ MODO, ERRO, montar, nomeDoArquivo, ler, comparar, planejar, precisaLembrar });
+    return Object.freeze({ MODO, ERRO, montar, nomeDoArquivo, ler, comparar, planejar, ordemDepois, precisaLembrar });
 })(
     /* eslint-disable no-undef -- require: só nos testes */
     typeof Regras === "undefined" ? require("./regras.js") : Regras,

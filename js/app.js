@@ -4,7 +4,7 @@
  * O que a pessoa escreve entra na tela só com textContent.
  */
 
-/* global Regras, Rotas, Armazenamento, Capas, Guia, Cores, Elementos, Carrossel, Pwa, SeletorDeCor, TelaBackup, TelaGuia, TelaTrofeus */
+/* global Regras, Rotas, Armazenamento, Capas, Guia, Cores, Elementos, Carrossel, Pwa, SeletorDeCor, TelaBackup, TelaJogos, TelaGuia, TelaTrofeus */
 (function () {
     "use strict";
 
@@ -17,6 +17,7 @@
     const $ = (id) => document.getElementById(id);
 
     let jogos = [];
+    let ordemEscolhida = null; // ids na ordem que a pessoa escolheu; null: automática
     let paleta = []; // cores e gradientes que a pessoa criou (veja cores.js)
     let rota = { tela: TELA.INICIO };
 
@@ -79,7 +80,7 @@
             if (anterior.id !== rota.id) telaTrofeus.entrar();
         }
         if (rota.tela === TELA.INICIO) entrarNoInicio(telaAnterior);
-        if (rota.tela === TELA.TODOS && telaAnterior === TELA.INICIO) $("busca").value = "";
+        if (rota.tela === TELA.TODOS) telaJogos.entrar({ limparBusca: telaAnterior === TELA.INICIO });
         desenhar();
         if (trocouDeAba) return;
         window.scrollTo(0, 0);
@@ -98,11 +99,19 @@
     }
 
     const CONFIG_DA_PALETA = "paleta";
+    const CONFIG_DA_ORDEM = "ordem";
 
     async function carregar() {
-        const [brutos, cores] = await Promise.all([Armazenamento.carregarJogos(), Armazenamento.lerConfig(CONFIG_DA_PALETA)]);
+        const [brutos, cores, ordemSalva] = await Promise.all([
+            Armazenamento.carregarJogos(),
+            Armazenamento.lerConfig(CONFIG_DA_PALETA),
+            Armazenamento.lerConfig(CONFIG_DA_ORDEM)
+        ]);
         jogos = brutos.map((bruto) => Regras.normalizarJogo(bruto)).filter(Boolean);
         paleta = Cores.lerPaleta(cores);
+        const ordemLida = Regras.lerOrdem(ordemSalva);
+        if (JSON.stringify(ordemLida) !== JSON.stringify(ordemEscolhida)) ordem = []; // mudou em outra aba
+        ordemEscolhida = ordemLida;
     }
 
     // As gravações acontecem uma de cada vez, para uma não desfazer a outra
@@ -246,10 +255,19 @@
         }
     });
 
+    // Os que a pessoa deixou à vista na tela inicial
+    function noInicio() {
+        return jogos.filter((jogo) => jogo.visivel);
+    }
+
+    function ordenarInicio() {
+        return Regras.ordenarJogos(noInicio(), ordemEscolhida).map((jogo) => jogo.id);
+    }
+
     // Vindo de "todos os jogos", continua na mesma capa; senão, abre no último jogo usado
     function entrarNoInicio(telaAnterior) {
-        ordem = Regras.ordenarJogos(jogos).map((jogo) => jogo.id);
-        if (telaAnterior !== TELA.TODOS || !acharJogo(escolhido)) escolhido = Regras.ultimoAberto(jogos)?.id ?? null;
+        ordem = ordenarInicio();
+        if (telaAnterior !== TELA.TODOS || !ordem.includes(escolhido)) escolhido = Regras.ultimoAberto(noInicio())?.id ?? null;
         capasMostradas = "";
     }
 
@@ -265,10 +283,10 @@
     let capasMostradas = "";
 
     function desenharInicio() {
-        // Um jogo pode ter sido criado ou excluído em outra aba: mantém a ordem e acerta as diferenças
-        const ids = new Set(jogos.map((jogo) => jogo.id));
-        ordem = [...ordem.filter((id) => ids.has(id)), ...[...ids].filter((id) => !ordem.includes(id))];
-        if (!ids.has(escolhido)) escolhido = Regras.ultimoAberto(jogos)?.id ?? null;
+        // Um jogo pode ter entrado ou saído sem a pessoa trocar de tela (outra aba, desfazer)
+        const ids = new Set(noInicio().map((jogo) => jogo.id));
+        if (ordem.length !== ids.size || !ordem.every((id) => ids.has(id))) ordem = ordenarInicio();
+        if (!ids.has(escolhido)) escolhido = Regras.ultimoAberto(noInicio())?.id ?? null;
 
         const naOrdem = ordem.map(acharJogo);
         const capas = JSON.stringify(naOrdem.map((jogo) => [jogo.id, jogo.nome, jogo.cor, jogo.capa.url || jogo.capa.imagem]));
@@ -366,26 +384,54 @@
 
     // ---------- Todos os jogos ----------
 
-    function desenharTodos() {
-        const termo = $("busca").value;
-        const achados = Regras.buscarJogos(Regras.ordenarJogos(jogos), termo);
-        $("busca-vazia").hidden = achados.length > 0;
-        $("busca-vazia").textContent = achados.length ? "" : `Nenhum jogo com “${termo.trim()}”.`;
-        $("grade").replaceChildren(...achados.map((jogo) => {
-            const item = criar("li");
-            const link = criar("a");
-            link.href = Rotas.criar({ tela: TELA.JOGO, id: jogo.id });
-            link.append(
-                criarCapa(jogo),
-                criar("strong", "", jogo.nome),
-                criar("small", "", `${Regras.nomeDaSituacao(jogo.situacao)} · ${Regras.progresso(jogo).texto}`)
-            );
-            item.append(link);
-            return item;
-        }));
+    const telaJogos = TelaJogos.criar({
+        obterJogos: () => jogos,
+        obterOrdem: () => ordemEscolhida,
+        criarCapa,
+
+        // Como cada mudança parte da anterior, tocar várias vezes na seta não perde nenhuma
+        async mudarOrdem(mudanca, aviso) {
+            let antes;
+            let mudou = false;
+            try {
+                await naFila(async () => {
+                    antes = ordemEscolhida;
+                    const ids = Regras.ordenarJogos(jogos, antes).map((jogo) => jogo.id);
+                    const nova = mudanca(ids);
+                    mudou = nova !== ids;
+                    if (mudou) await gravarOrdem(nova);
+                });
+            } catch (erro) {
+                avisarFalha(erro);
+                return;
+            }
+            if (!mudou) return;
+            aoMudarDados();
+            avisar(aviso, () => naFila(() => gravarOrdem(antes)));
+        },
+
+        async mostrarNoInicio(ids, visivel, aviso) {
+            const mudar = (valor) => gravarPlano(() => ({
+                salvar: jogos.filter((jogo) => ids.includes(jogo.id) && jogo.visivel !== valor).map((jogo) => ({ ...jogo, visivel: valor }))
+            }));
+            try {
+                await mudar(visivel);
+            } catch (erro) {
+                avisarFalha(erro);
+                return;
+            }
+            aoMudarDados();
+            avisar(aviso, () => mudar(!visivel));
+        }
+    });
+
+    // Só deve ser chamada de dentro da fila
+    async function gravarOrdem(nova) {
+        await Armazenamento.gravarPlano({ salvar: [], config: [{ chave: CONFIG_DA_ORDEM, valor: nova }] });
+        ordemEscolhida = nova;
+        ordem = []; // o início refaz a ordem na próxima vez que for desenhado
     }
 
-    $("busca").addEventListener("input", desenharTodos);
     $("todos-voltar").addEventListener("click", () => voltarPara({ tela: TELA.INICIO }));
 
     // ---------- Jogo ----------
@@ -428,14 +474,18 @@
         const noFormulario = ehFormulario(rota);
         const vazio = jogos.length === 0 && (rota.tela === TELA.INICIO || rota.tela === TELA.TODOS);
 
+        // Há jogos, mas a pessoa tirou todos do início
+        const semVisiveis = rota.tela === TELA.INICIO && !vazio && noInicio().length === 0;
+
         $("tela-vazia").hidden = !vazio;
-        $("tela-inicio").hidden = rota.tela !== TELA.INICIO || vazio;
+        $("tela-sem-visiveis").hidden = !semVisiveis;
+        $("tela-inicio").hidden = rota.tela !== TELA.INICIO || vazio || semVisiveis;
         $("tela-todos").hidden = rota.tela !== TELA.TODOS || vazio;
         $("tela-jogo").hidden = !ehJogo(rota);
         $("tela-form").hidden = !noFormulario;
 
-        if (rota.tela === TELA.INICIO && !vazio) desenharInicio();
-        if (rota.tela === TELA.TODOS && !vazio) desenharTodos();
+        if (rota.tela === TELA.INICIO && !vazio && !semVisiveis) desenharInicio();
+        if (rota.tela === TELA.TODOS && !vazio) telaJogos.desenhar();
         if (ehJogo(rota)) desenharJogo(jogo);
         document.title = jogo ? `${jogo.nome} · GameFlow` : "GameFlow";
     }
@@ -812,8 +862,10 @@
 
     // ---------- Backup ----------
 
-    function gravarPlano(plano) {
+    // Recebe o plano ou uma função que o calcula na hora de gravar, com os dados já atualizados
+    function gravarPlano(planoOuFuncao) {
         return naFila(async () => {
+            const plano = typeof planoOuFuncao === "function" ? planoOuFuncao() : planoOuFuncao;
             await Armazenamento.gravarPlano(plano);
             const salvos = new Map(plano.salvar.map((jogo) => [jogo.id, jogo]));
             const fora = new Set(plano.excluir ?? []);
@@ -831,15 +883,22 @@
     const telaBackup = TelaBackup.criar({
         obterJogos: () => jogos,
         obterPaleta: () => paleta,
+        obterOrdem: () => ordemEscolhida,
         avisar,
         abrirFolha,
         async aplicar(plano, aviso) {
             const antes = jogos;
-            const paletaAntes = paleta;
-            const comPaleta = (lista) => ({ config: [{ chave: CONFIG_DA_PALETA, valor: lista }] });
+            const configAntes = { paleta, ordem: ordemEscolhida };
+            const gravarTudo = async (mudancas, config) => {
+                await gravarPlano({
+                    ...mudancas,
+                    config: [{ chave: CONFIG_DA_PALETA, valor: config.paleta }, { chave: CONFIG_DA_ORDEM, valor: config.ordem }]
+                });
+                paleta = config.paleta;
+                ordemEscolhida = config.ordem;
+            };
             try {
-                await gravarPlano({ ...plano, ...comPaleta(plano.paleta) });
-                paleta = plano.paleta;
+                await gravarTudo(plano, plano);
             } catch (erro) {
                 avisarFalha(erro);
                 return false;
@@ -848,8 +907,7 @@
             redesenharTudo();
             avisar(aviso, async () => {
                 const tinha = new Set(antes.map((jogo) => jogo.id));
-                await gravarPlano({ salvar: antes, excluir: plano.salvar.map((jogo) => jogo.id).filter((id) => !tinha.has(id)), ...comPaleta(paletaAntes) });
-                paleta = paletaAntes;
+                await gravarTudo({ salvar: antes, excluir: plano.salvar.map((jogo) => jogo.id).filter((id) => !tinha.has(id)) }, configAntes);
                 redesenharTudo();
             });
             return true;

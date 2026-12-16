@@ -19,10 +19,10 @@ const TelaBackup = (function () {
     }
 
     /*
-     * obterJogos() e obterPaleta(): os jogos do aparelho e as cores criadas
+     * obterJogos(), obterPaleta() e obterOrdem(): os jogos do aparelho, as cores criadas e a ordem escolhida
      * aplicar(plano, aviso): grava o plano de uma vez e oferece desfazer; responde se gravou
      */
-    function criar({ obterJogos, obterPaleta, aplicar, avisar, abrirFolha }) {
+    function criar({ obterJogos, obterPaleta, obterOrdem, aplicar, avisar, abrirFolha }) {
         let config = {}; // { exportadoEm, lembradoEm }
 
         // ---------- Exportar ----------
@@ -35,7 +35,7 @@ const TelaBackup = (function () {
                     const blob = capa.imagem && await Armazenamento.lerImagem(capa.imagem);
                     if (blob) imagens[capa.imagem] = await Capas.paraTexto(blob);
                 }
-                const arquivo = new Blob([JSON.stringify(Backup.montar(jogos, imagens, { paleta: obterPaleta() }))], { type: "application/json" });
+                const arquivo = new Blob([JSON.stringify(Backup.montar(jogos, imagens, { paleta: obterPaleta(), ordem: obterOrdem() }))], { type: "application/json" });
                 const endereco = URL.createObjectURL(arquivo);
                 const link = criarElemento("a");
                 link.href = endereco;
@@ -149,9 +149,10 @@ const TelaBackup = (function () {
             evento.preventDefault();
             const { salvar, excluir } = Backup.planejar(obterJogos(), lido.jogos, modoEscolhido());
             const paleta = modoEscolhido() === MODO.TUDO ? lido.paleta : Cores.juntarPaletas(obterPaleta(), lido.paleta);
+            const ordem = Backup.ordemDepois(obterOrdem(), lido.ordem, { modo: modoEscolhido(), temJogos: obterJogos().length > 0 });
             const imagens = salvar.map((jogo) => jogo.capa.imagem).filter(Boolean)
                 .map((id) => ({ id, blob: Capas.deTexto(lido.imagens[id]) }));
-            const gravou = await aplicar({ salvar, excluir, imagens, paleta }, `${quantos(salvar.length, "jogo importado", "jogos importados")}`);
+            const gravou = await aplicar({ salvar, excluir, imagens, paleta, ordem }, `${quantos(salvar.length, "jogo importado", "jogos importados")}`);
             if (gravou) folha.close();
         });
 

@@ -99,7 +99,7 @@ const Regras = (function (Cores) {
     }
 
     function criarJogo(dados, agora = new Date().toISOString()) {
-        return { id: novoId("j"), ...lerCadastro(dados), criadoEm: agora, alteradoEm: agora, abertoEm: agora, secoes: [], trofeus: [] };
+        return { id: novoId("j"), ...lerCadastro(dados), visivel: true, criadoEm: agora, alteradoEm: agora, abertoEm: agora, secoes: [], trofeus: [] };
     }
 
     // Muda só o cadastro: o guia, os troféus e as outras datas continuam
@@ -197,6 +197,7 @@ const Regras = (function (Cores) {
         return {
             id,
             ...cadastro,
+            visivel: bruto.visivel !== false, // os jogos de antes desta opção aparecem no início
             criadoEm,
             alteradoEm: dataIso(bruto.alteradoEm, criadoEm),
             abertoEm: dataIso(bruto.abertoEm, criadoEm),
@@ -222,10 +223,38 @@ const Regras = (function (Cores) {
     }
 
     // Jogando, pausado, quero jogar e platinado; em cada grupo, o aberto por último vem primeiro
-    function ordenarJogos(jogos) {
+    function ordenarSozinho(jogos) {
         const posicao = new Map(SITUACOES.map((situacao, i) => [situacao.id, i]));
         return [...jogos].sort((a, b) => posicao.get(a.situacao) - posicao.get(b.situacao)
             || Date.parse(b.abertoEm) - Date.parse(a.abertoEm));
+    }
+
+    // Com a ordem escolhida pela pessoa (lista de ids), vale ela; os que não estão nela vão para o fim
+    function ordenarJogos(jogos, ordem = null) {
+        const sozinha = ordenarSozinho(jogos);
+        if (!ordem) return sozinha;
+        const lugar = new Map(ordem.map((id, i) => [id, i]));
+        return sozinha.sort((a, b) => (lugar.get(a.id) ?? Infinity) - (lugar.get(b.id) ?? Infinity) || 0);
+    }
+
+    // A ordem salva: uma lista de ids sem repetição, ou null se a pessoa não escolheu nenhuma
+    function lerOrdem(bruta) {
+        const ids = Array.isArray(bruta) ? [...new Set(bruta.filter((id) => typeof id === "string" && id))] : [];
+        return ids.length ? ids : null;
+    }
+
+    // Coloca um id em uma posição, contada sem ele. Sem mudança, devolve a mesma lista.
+    function colocarNaOrdem(ids, id, posicao) {
+        const atual = ids.indexOf(id);
+        const destino = Math.max(0, Math.min(posicao, ids.length - 1));
+        if (atual < 0 || atual === destino) return ids;
+        const nova = ids.filter((outro) => outro !== id);
+        nova.splice(destino, 0, id);
+        return nova;
+    }
+
+    function moverNaOrdem(ids, id, passo) {
+        return ids.includes(id) ? colocarNaOrdem(ids, id, ids.indexOf(id) + passo) : ids;
     }
 
     function semAcento(valor) {
@@ -263,6 +292,9 @@ const Regras = (function (Cores) {
         progresso,
         nomeDaSituacao,
         ordenarJogos,
+        lerOrdem,
+        colocarNaOrdem,
+        moverNaOrdem,
         buscarJogos,
         ultimoAberto
     });
