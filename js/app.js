@@ -4,12 +4,12 @@
  * O que a pessoa escreve entra na tela só com textContent.
  */
 
-/* global Regras, Rotas, Armazenamento, Capas, Guia, Elementos, Carrossel, Pwa, TelaBackup, TelaGuia, TelaTrofeus */
+/* global Regras, Rotas, Armazenamento, Capas, Guia, Cores, Elementos, Carrossel, Pwa, SeletorDeCor, TelaBackup, TelaGuia, TelaTrofeus */
 (function () {
     "use strict";
 
     const { TELA } = Rotas;
-    const { criar, criarOpcoes } = Elementos;
+    const { criar, criarOpcoes, criarBotao, pintar } = Elementos;
     const TEMPO_DO_AVISO = 10000;
     const ESPERA_DO_ENDERECO = 400;
     const NOME_LONGO = 18;
@@ -17,6 +17,7 @@
     const $ = (id) => document.getElementById(id);
 
     let jogos = [];
+    let paleta = []; // cores e gradientes que a pessoa criou (veja cores.js)
     let rota = { tela: TELA.INICIO };
 
     // ---------- Navegação ----------
@@ -96,8 +97,12 @@
         return jogos.find((jogo) => jogo.id === id) ?? null;
     }
 
+    const CONFIG_DA_PALETA = "paleta";
+
     async function carregar() {
-        jogos = (await Armazenamento.carregarJogos()).map((bruto) => Regras.normalizarJogo(bruto)).filter(Boolean);
+        const [brutos, cores] = await Promise.all([Armazenamento.carregarJogos(), Armazenamento.lerConfig(CONFIG_DA_PALETA)]);
+        jogos = brutos.map((bruto) => Regras.normalizarJogo(bruto)).filter(Boolean);
+        paleta = Cores.lerPaleta(cores);
     }
 
     // As gravações acontecem uma de cada vez, para uma não desfazer a outra
@@ -193,7 +198,7 @@
     // A capa com o nome aparece se não houver imagem ou se ela não abrir
     function criarCapa(jogo) {
         const capa = criar("span", "capa");
-        capa.dataset.cor = jogo.cor;
+        pintar(capa, jogo.cor);
         const nome = criar("span", "capa-nome");
         nome.setAttribute("aria-hidden", "true");
         escreverNome(nome, jogo.nome);
@@ -280,7 +285,7 @@
         const progresso = Regras.progresso(jogo);
         const { rotulo, texto, apoio } = Guia.resumo(jogo);
         const endereco = Rotas.criar({ tela: TELA.JOGO, id: jogo.id });
-        $("tela-inicio").dataset.cor = jogo.cor;
+        pintar($("tela-inicio"), jogo.cor);
         $("inicio-fantasma").textContent = jogo.nome;
         ajustarFantasma();
         $("inicio-nome").textContent = jogo.nome;
@@ -391,7 +396,7 @@
 
     function desenharJogo(jogo) {
         const progresso = Regras.progresso(jogo);
-        $("tela-jogo").dataset.cor = jogo.cor;
+        pintar($("tela-jogo"), jogo.cor);
         $("jogo-nome").textContent = jogo.nome;
         $("jogo-detalhes").textContent = detalhesDe(jogo);
         $("jogo-editar").href = Rotas.criar({ tela: TELA.EDITAR, id: jogo.id });
@@ -404,7 +409,7 @@
         $("jogo-barra").style.width = `${progresso.porcentagem}%`;
         $("jogo-progresso").textContent = progresso.texto;
         ["folha-item", "folha-trofeu", "folha-colar"].forEach((id) => {
-            $(id).dataset.cor = jogo.cor;
+            pintar($(id), jogo.cor);
         });
 
         // Em telas largas, o guia e os troféus aparecem juntos e as abas somem (css/style.css)
@@ -420,7 +425,7 @@
 
     function desenhar() {
         const jogo = rota.id ? acharJogo(rota.id) : null;
-        const noFormulario = rota.tela === TELA.NOVO || rota.tela === TELA.EDITAR;
+        const noFormulario = ehFormulario(rota);
         const vazio = jogos.length === 0 && (rota.tela === TELA.INICIO || rota.tela === TELA.TODOS);
 
         $("tela-vazia").hidden = !vazio;
@@ -503,7 +508,6 @@
     let conferencia = 0; // só a última imagem pedida pode mudar a tela
     let esperaDoEndereco = 0;
 
-    criarOpcoes($("f-cores"), "cor", Regras.CORES, { comCor: true });
     criarOpcoes($("f-plataformas"), "plataforma", Regras.PLATAFORMAS.map((nome) => ({ id: nome, nome })));
     criarOpcoes($("f-situacoes"), "situacao", Regras.SITUACOES);
 
@@ -512,7 +516,7 @@
         capaNova = { arquivo: null, guardada: jogo && !jogo.capa.url ? jogo.capa.imagem : null };
         campoNome.value = jogo?.nome ?? "";
         campoUrl.value = jogo?.capa.url ?? "";
-        form.elements.cor.value = jogo?.cor ?? Regras.PADRAO.COR;
+        corEscolhida = jogo?.cor ?? Regras.PADRAO.COR;
         form.elements.plataforma.value = jogo?.plataforma ?? Regras.PADRAO.PLATAFORMA;
         form.elements.situacao.value = jogo?.situacao ?? Regras.PADRAO.SITUACAO;
 
@@ -521,13 +525,127 @@
         $("form-salvar").disabled = false;
         $("form-excluir").hidden = !jogo;
         mostrarErroDoNome("");
-        pintarFormulario();
+        desenharCores();
         atualizarPrevia();
     }
 
-    function pintarFormulario() {
-        $("tela-form").dataset.cor = form.elements.cor.value;
+    // ---------- Cores do formulário ----------
+
+    let corEscolhida = Regras.PADRAO.COR;
+
+    const LISTAS_DE_COR = [
+        { tipo: Cores.TIPO.SOLIDA, lugar: "f-solidas", conta: "f-solidas-conta", criarNova: "Criar cor" },
+        { tipo: Cores.TIPO.GRADIENTE, lugar: "f-gradientes", conta: "f-gradientes-conta", criarNova: "Criar gradiente" }
+    ];
+
+    function naPaleta(cor) {
+        return !Cores.ehPronta(cor) && paleta.some((outra) => outra.id === cor.id);
     }
+
+    function desenharCores() {
+        // Uma cor editada na paleta vale também para a escolha que ainda não foi salva
+        if (!Cores.ehPronta(corEscolhida)) corEscolhida = paleta.find((cor) => cor.id === corEscolhida.id) ?? corEscolhida;
+        const doJogo = acharJogo(rota.id)?.cor;
+        const solta = doJogo && !Cores.ehPronta(doJogo) && !naPaleta(doJogo) ? doJogo : null;
+
+        LISTAS_DE_COR.forEach(({ tipo, lugar, conta, criarNova }) => {
+            const criadas = Cores.daPaleta(paleta, tipo);
+            criarOpcoes($(lugar), "cor", [
+                ...(tipo === Cores.TIPO.SOLIDA ? Cores.PRONTAS.map((pronta) => ({ ...pronta, cor: pronta.id })) : []),
+                ...criadas.map((cor) => ({ id: cor.id, nome: Cores.nomeDe(cor), cor })),
+                // Foi removida da paleta, mas este jogo continua com ela
+                ...(solta?.tipo === tipo ? [{ id: solta.id, nome: `${Cores.nomeDe(solta)}, só neste jogo`, cor: solta }] : [])
+            ]);
+            if (Cores.cabe(paleta, tipo)) {
+                $(lugar).append(criarBotao({ classe: "nova-cor", icone: "mais", rotulo: criarNova, foco: `nova-${tipo}`, aoClicar: () => criarCor(tipo) }));
+            }
+            $(conta).textContent = criadas.length ? `${criadas.length} de ${Cores.MAXIMO} criad${tipo === Cores.TIPO.SOLIDA ? "as" : "os"}` : "";
+        });
+        pintarFormulario();
+    }
+
+    function pintarFormulario() {
+        pintar($("tela-form"), corEscolhida);
+        form.elements.cor.value = Cores.idDe(corEscolhida);
+        const criada = naPaleta(corEscolhida);
+        $("f-cor-acoes").hidden = !criada;
+        if (criada) {
+            const oQue = corEscolhida.tipo === Cores.TIPO.GRADIENTE ? "gradiente" : "cor";
+            $("cor-editar").textContent = `Editar ${oQue}`;
+            $("cor-remover").textContent = `Remover ${oQue}`;
+        }
+    }
+
+    // Grava a paleta e, se for o caso, os jogos que mudam com ela. Desfazer devolve os dois.
+    async function gravarPaleta(nova, mudados, aviso) {
+        const antes = { paleta, escolhida: corEscolhida, cores: new Map(mudados.map(({ id }) => [id, acharJogo(id).cor])) };
+        const gravarAs = (lista, salvar) => gravarPlano({ salvar, config: [{ chave: CONFIG_DA_PALETA, valor: lista }] }).then(() => {
+            paleta = lista;
+        });
+        try {
+            await gravarAs(nova, mudados);
+        } catch (erro) {
+            avisarFalha(erro);
+            return false;
+        }
+        avisar(aviso, async () => {
+            // Só a cor volta: o resto do jogo pode ter mudado nesse meio tempo
+            const deVolta = jogos.filter(({ id }) => antes.cores.has(id)).map((jogo) => ({ ...jogo, cor: antes.cores.get(jogo.id) }));
+            await gravarAs(antes.paleta, deVolta);
+            if (!ehFormulario(rota)) return;
+            corEscolhida = antes.escolhida;
+            desenharCores();
+        });
+        return true;
+    }
+
+    function ehFormulario({ tela }) {
+        return tela === TELA.NOVO || tela === TELA.EDITAR;
+    }
+
+    // A cor nova parte da que está escolhida, para ser fácil variar
+    function criarCor(tipo) {
+        const { PRONTAS } = Cores;
+        const pronta = Cores.ehPronta(corEscolhida) && PRONTAS.some(({ id }) => id === corEscolhida);
+        const corDoCss = getComputedStyle($("tela-form")).getPropertyValue("--cor").trim();
+        const base = pronta ? Cores.lerHex(corDoCss) : corEscolhida.valor ?? corEscolhida.de;
+        const id = Regras.novoId("p");
+        if (tipo === Cores.TIPO.SOLIDA) seletor.abrir({ id, tipo, valor: base }, { nova: true });
+        else {
+            // Começa com a mesma cor mais clara e em outro matiz, para o gradiente já aparecer
+            const { h, s, v } = Cores.paraHsv(base);
+            const ate = corEscolhida.ate ?? Cores.deHsv({ h: (h + 50) % 360, s: Math.max(0.5, s), v: Math.min(0.75, v + 0.1) });
+            seletor.abrir({ id, tipo, de: base, ate, direcao: 135 }, { nova: true });
+        }
+    }
+
+    const seletor = SeletorDeCor.criar({
+        abrirFolha,
+        async aoSalvar(cor, editando) {
+            const nova = Cores.guardar(paleta, cor);
+            const mudados = editando ? Cores.trocarNosJogos(jogos, cor) : [];
+            const oQue = cor.tipo === Cores.TIPO.GRADIENTE ? "Gradiente" : "Cor";
+            const feito = cor.tipo === Cores.TIPO.GRADIENTE ? "alterado" : "alterada";
+            if (!await gravarPaleta(nova, mudados, editando ? `${oQue} ${feito}` : `${oQue} na sua lista`)) return false;
+            corEscolhida = cor;
+            desenharCores();
+            return true;
+        }
+    });
+
+    $("cor-editar").addEventListener("click", () => {
+        const usos = jogos.filter((jogo) => Cores.idDe(jogo.cor) === corEscolhida.id).length;
+        seletor.abrir(corEscolhida, { nova: false, usos });
+    });
+
+    $("cor-remover").addEventListener("click", async () => {
+        const { id, tipo } = corEscolhida;
+        if (!await gravarPaleta(Cores.remover(paleta, id), [], tipo === Cores.TIPO.GRADIENTE ? "Gradiente removido" : "Cor removida")) return;
+        // O jogo que já usa a cor continua com ela; nos outros casos, volta para a inicial
+        if (Cores.idDe(acharJogo(rota.id)?.cor ?? "") !== id) corEscolhida = Regras.PADRAO.COR;
+        desenharCores();
+        form.querySelector('input[name="cor"]:checked')?.focus();
+    });
 
     function mostrarErroDoNome(texto) {
         $("f-nome-erro").textContent = texto;
@@ -590,7 +708,14 @@
         esperaDoEndereco = setTimeout(atualizarPrevia, ESPERA_DO_ENDERECO);
     });
 
-    $("f-cores").addEventListener("change", pintarFormulario);
+    $("f-cores").addEventListener("change", (evento) => {
+        const id = evento.target.value;
+        if (id === Cores.idDe(corEscolhida)) return;
+        const pronta = Cores.PRONTAS.some((outra) => outra.id === id);
+        const deOutra = pronta ? id : paleta.find((cor) => cor.id === id);
+        corEscolhida = deOutra ?? acharJogo(rota.id)?.cor ?? Regras.PADRAO.COR;
+        pintarFormulario();
+    });
 
     $("escolher-imagem").addEventListener("click", () => $("f-arquivo").click());
 
@@ -655,7 +780,7 @@
             nome: campoNome.value,
             url,
             imagem: imagem?.id ?? capaNova.guardada ?? (mesmaUrl ? antes.capa.imagem : null),
-            cor: form.elements.cor.value,
+            cor: corEscolhida,
             plataforma: form.elements.plataforma.value,
             situacao: form.elements.situacao.value
         };
@@ -691,7 +816,7 @@
         return naFila(async () => {
             await Armazenamento.gravarPlano(plano);
             const salvos = new Map(plano.salvar.map((jogo) => [jogo.id, jogo]));
-            const fora = new Set(plano.excluir);
+            const fora = new Set(plano.excluir ?? []);
             const mantidos = jogos.filter((jogo) => !fora.has(jogo.id)).map((jogo) => salvos.get(jogo.id) ?? jogo);
             const conhecidos = new Set(mantidos.map((jogo) => jogo.id));
             jogos = [...mantidos, ...plano.salvar.filter((jogo) => !conhecidos.has(jogo.id))];
@@ -705,12 +830,16 @@
 
     const telaBackup = TelaBackup.criar({
         obterJogos: () => jogos,
+        obterPaleta: () => paleta,
         avisar,
         abrirFolha,
         async aplicar(plano, aviso) {
             const antes = jogos;
+            const paletaAntes = paleta;
+            const comPaleta = (lista) => ({ config: [{ chave: CONFIG_DA_PALETA, valor: lista }] });
             try {
-                await gravarPlano(plano);
+                await gravarPlano({ ...plano, ...comPaleta(plano.paleta) });
+                paleta = plano.paleta;
             } catch (erro) {
                 avisarFalha(erro);
                 return false;
@@ -719,7 +848,8 @@
             redesenharTudo();
             avisar(aviso, async () => {
                 const tinha = new Set(antes.map((jogo) => jogo.id));
-                await gravarPlano({ salvar: antes, excluir: plano.salvar.map((jogo) => jogo.id).filter((id) => !tinha.has(id)) });
+                await gravarPlano({ salvar: antes, excluir: plano.salvar.map((jogo) => jogo.id).filter((id) => !tinha.has(id)), ...comPaleta(paletaAntes) });
+                paleta = paletaAntes;
                 redesenharTudo();
             });
             return true;
@@ -765,8 +895,13 @@
         folha.addEventListener("close", () => {
             if (history.state?.folha) history.back();
         });
+        // Com uma lista de seleção aberta, o toque fora fecha só a lista
+        let listaAberta = false;
+        folha.addEventListener("pointerdown", () => {
+            listaAberta = Boolean(document.querySelector(".escolha-painel:popover-open"));
+        }, { capture: true });
         folha.addEventListener("click", (evento) => {
-            if (evento.target !== folha) return;
+            if (evento.target !== folha || listaAberta) return;
             const area = folha.getBoundingClientRect();
             const dentro = evento.clientX >= area.left && evento.clientX <= area.right
                 && evento.clientY >= area.top && evento.clientY <= area.bottom;

@@ -26,7 +26,8 @@ O GameFlow funciona no computador e no celular, **sem cadastro e sem login**. Tu
 Toque em **Jogo**, escreva o nome e salve. O resto é opcional:
 
 - **Capa:** cole o endereço de uma imagem ou envie uma do aparelho. No computador, clique com o botão direito em uma capa na internet e escolha **Copiar endereço da imagem**
-- **Cor, plataforma e situação:** jogando, pausado, quero jogar ou platinado
+- **Cor da tela:** escolha uma pronta ou toque em **+** para criar a sua, sólida ou em gradiente. Dá para guardar até 10 de cada. Toque em uma cor criada para editar ou remover
+- **Plataforma e situação:** jogando, pausado, quero jogar ou platinado
 
 ### 2. Escreva o guia
 
@@ -80,7 +81,7 @@ Quando houver uma versão nova, aparece um aviso com o botão **Atualizar**. Seu
 
 Seus jogos **não vão para nenhum servidor**. Por isso, limpar os dados do navegador apaga tudo. Guarde uma cópia de vez em quando:
 
-- **Guardar:** em **Todos os jogos → Backup**, toque em **Exportar**. O arquivo leva jogos, guias, troféus e as capas guardadas no aparelho
+- **Guardar:** em **Todos os jogos → Backup**, toque em **Exportar**. O arquivo leva jogos, guias, troféus, as cores que você criou e as capas guardadas no aparelho
 - **Passar para outro aparelho:** envie o arquivo para ele, abra o GameFlow e toque em **Importar**. Você confere o que vai entrar antes de confirmar
 
 Os aparelhos não se atualizam sozinhos: para levar as novidades, exporte e importe de novo.

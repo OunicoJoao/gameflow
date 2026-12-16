@@ -89,11 +89,12 @@ const Armazenamento = (function () {
     }
 
     // Muitas mudanças de uma vez (importar um backup): ou todas são gravadas, ou nenhuma
-    async function gravarPlano({ salvar, excluir, imagens = [] }) {
-        await operar([JOGOS, IMAGENS], "readwrite", (transacao) => {
+    async function gravarPlano({ salvar, excluir = [], imagens = [], config = [] }) {
+        await operar([JOGOS, IMAGENS, CONFIG], "readwrite", (transacao) => {
             imagens.forEach((imagem) => transacao.objectStore(IMAGENS).put(imagem));
             salvar.forEach((jogo) => transacao.objectStore(JOGOS).put(jogo));
             excluir.forEach((id) => transacao.objectStore(JOGOS).delete(id));
+            config.forEach((item) => transacao.objectStore(CONFIG).put(item));
         });
         avisarOutrasAbas();
     }

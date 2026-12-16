@@ -5,11 +5,11 @@
  */
 
 /* exported Backup */
-const Backup = (function (Regras) {
+const Backup = (function (Regras, Cores) {
     "use strict";
 
     const APP = "gameflow";
-    const VERSAO = 1;
+    const VERSAO = 2; // 2: cores criadas pela pessoa
     const DIA = 24 * 60 * 60 * 1000;
     const DIAS_SEM_BACKUP = 30;
     const DIAS_ENTRE_LEMBRETES = 7;
@@ -36,12 +36,13 @@ const Backup = (function (Regras) {
     // ---------- Exportar ----------
 
     // imagens: { id: "data:image/..." }. Só vão as que algum jogo usa.
-    function montar(jogos, imagens, agora = new Date()) {
+    function montar(jogos, imagens, { paleta = [], agora = new Date() } = {}) {
         const usadas = new Set(jogos.map((jogo) => jogo.capa.imagem).filter(Boolean));
         return {
             app: APP,
             versao: VERSAO,
             exportadoEm: agora.toISOString(),
+            paleta,
             jogos,
             imagens: Object.fromEntries(Object.entries(imagens).filter(([id]) => usadas.has(id)))
         };
@@ -56,7 +57,7 @@ const Backup = (function (Regras) {
     // ---------- Ler ----------
 
     /*
-     * Devolve { erro } ou { jogos, imagens, recusados }. "recusados" é quantos itens do arquivo
+     * Devolve { erro } ou { jogos, imagens, paleta, recusados }. "recusados" é quantos itens do arquivo
      * não puderam ser lidos como jogos.
      */
     function ler(texto) {
@@ -81,7 +82,7 @@ const Backup = (function (Regras) {
             : jogo));
 
         if (!jogos.length) return { erro: dados.jogos.length ? ERRO.INVALIDO : ERRO.VAZIO };
-        return { jogos, imagens, recusados: dados.jogos.length - jogos.length };
+        return { jogos, imagens, paleta: Cores.lerPaleta(dados.paleta), recusados: dados.jogos.length - jogos.length };
     }
 
     // ---------- Comparar e planejar ----------
@@ -126,7 +127,12 @@ const Backup = (function (Regras) {
     }
 
     return Object.freeze({ MODO, ERRO, montar, nomeDoArquivo, ler, comparar, planejar, precisaLembrar });
-})(typeof Regras === "undefined" ? require("./regras.js") : Regras); // eslint-disable-line no-undef -- require: só nos testes
+})(
+    /* eslint-disable no-undef -- require: só nos testes */
+    typeof Regras === "undefined" ? require("./regras.js") : Regras,
+    typeof Cores === "undefined" ? require("./cores.js") : Cores
+    /* eslint-enable no-undef */
+);
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = Backup;

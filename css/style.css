@@ -1,7 +1,11 @@
 /*
  * style.css
  * Visual do GameFlow (docs/SPEC.md, seção 7): fundo escuro e a cor de cada jogo.
- * As regras usam só variáveis. Um elemento com data-cor troca --cor e --destaque para tudo dentro dele.
+ * As regras usam só variáveis. Um elemento com data-cor troca a cor para tudo dentro dele:
+ *   --cor        fundo: uma cor ou um gradiente (por isso, sempre em "background")
+ *   --destaque   botões e barras
+ *   --sobre-cor  texto em cima de --cor; --veu, --veu-forte e --fantasma também ficam em cima dela
+ * As cores que a pessoa cria chegam por Elementos.pintar (js/elementos.js), com data-cor="criada".
  */
 
 /* Fontes guardadas no próprio app: funcionam sem internet. Licença: fonts/OFL-SofiaSans.txt */
@@ -35,6 +39,24 @@
     color-scheme: dark;
 }
 
+/* Fundo escuro, texto claro. Em cada data-cor, para um elemento dentro de outro não herdar o tom dele */
+:root, [data-cor] {
+    --sobre-cor: #fff;
+    --veu: rgb(0 0 0 / .3);
+    --veu-forte: rgb(0 0 0 / .45);
+    --trilho: rgb(0 0 0 / .35);
+    --fantasma: rgb(255 255 255 / .11);
+}
+
+/* Fundo claro, texto escuro */
+[data-tom="claro"] {
+    --sobre-cor: #000;
+    --veu: rgb(255 255 255 / .4);
+    --veu-forte: rgb(255 255 255 / .6);
+    --trilho: rgb(0 0 0 / .2);
+    --fantasma: rgb(0 0 0 / .09);
+}
+
 [data-cor="vermelho"] { --cor: #8a1d2b; --destaque: #ffb37a; }
 [data-cor="verde-agua"] { --cor: #0a6569; --destaque: #ffd257; }
 [data-cor="azul"] { --cor: #2346b4; --destaque: #ff9dbd; }
@@ -60,7 +82,7 @@ body {
 
 h1, h2, p, ul, fieldset { margin: 0; padding: 0; }
 
-button, input, textarea, select { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 
 button { border: 0; padding: 0; background: none; cursor: pointer; }
 
@@ -70,6 +92,38 @@ a { color: inherit; }
 
 /* Títulos recebem o foco ao trocar de tela, para o leitor de tela; não precisam do contorno */
 [tabindex="-1"]:focus { outline: none; }
+
+/*
+ * Barras de rolagem: finas, arredondadas e soltas da borda. Só onde há mouse; no celular, a barra
+ * do próprio aparelho já aparece e some sozinha.
+ * A margem do trilho deixa a barra fora dos cantos arredondados.
+ */
+@media (hover: hover) and (pointer: fine) {
+    ::-webkit-scrollbar { width: 14px; height: 14px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+
+    ::-webkit-scrollbar-thumb {
+        min-height: 48px;
+        border: 4px solid transparent;
+        border-radius: 7px;
+        background: #5d576d padding-box;
+    }
+
+    ::-webkit-scrollbar-thumb:hover { background-color: #837c97; }
+    ::-webkit-scrollbar-thumb:active { background-color: var(--destaque); }
+
+    textarea { cursor: auto; }
+    textarea::-webkit-scrollbar-track { margin-block: 10px; }
+    .folha::-webkit-scrollbar-track { margin-block: 26px; }
+    .colar-corpo::-webkit-scrollbar-track { margin-block: 26px 4px; }
+    .compositor-menu::-webkit-scrollbar-track, .escolha-lista::-webkit-scrollbar-track { margin-block: 6px; }
+}
+
+/* Firefox não tem as regras acima, mas aceita largura e cor */
+@supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; scrollbar-color: #5d576d transparent; }
+    .trilho, .indice { scrollbar-width: none; }
+}
 
 .simbolos { display: none; }
 
@@ -121,7 +175,7 @@ a { color: inherit; }
     width: 46px;
     height: 46px;
     border-radius: 50%;
-    background: rgb(0 0 0 / .3);
+    background: var(--veu);
 }
 
 .botao-texto {
@@ -137,7 +191,7 @@ a { color: inherit; }
     .botao-claro:hover { background: #e9e5f2; }
     .botao-escuro:hover { background: #38343f; }
     .botao-perigo:hover { background: #b01f31; }
-    .botao-redondo:hover { background: rgb(0 0 0 / .45); }
+    .botao-redondo:hover { background: var(--veu-forte); }
 }
 
 /* ---------- Páginas ---------- */
@@ -183,6 +237,7 @@ a { color: inherit; }
 }
 
 .capa-nome {
+    color: var(--sobre-cor);
     position: absolute;
     inset: 0;
     display: flex;
@@ -275,7 +330,7 @@ a { color: inherit; }
     top: 70px;
     left: 20px;
     right: 20px;
-    color: rgb(255 255 255 / .11);
+    color: var(--fantasma);
     font-family: var(--fonte-titulo);
     font-weight: 900;
     font-size: calc(var(--capa-altura) * .57); /* o maior tamanho; app.js diminui para o nome caber */
@@ -284,7 +339,8 @@ a { color: inherit; }
 }
 
 #tela-inicio .topo { position: relative; gap: 8px; padding: 16px 20px 12px; }
-#tela-inicio .marca { margin-right: auto; }
+#tela-inicio .marca { margin-right: auto; color: var(--sobre-cor); }
+#tela-inicio .topo .botao-redondo { color: var(--sobre-cor); }
 
 .vitrine-de-jogos { position: relative; }
 
@@ -432,11 +488,15 @@ a { color: inherit; }
     background: var(--cor);
 }
 
+.faixa { color: var(--sobre-cor); }
+.faixa .barra { background: var(--trilho); }
+/* No fundo claro, a barra clara do destaque não apareceria */
+.faixa[data-tom="claro"] .barra div, [data-tom="claro"] .faixa .barra div { background: var(--sobre-cor); }
 .faixa .titulo { font-size: 2.25rem; line-height: .9; text-transform: uppercase; }
 .faixa-textos p { margin-top: 5px; font-size: .9375rem; }
 
 .faixa-capa { position: relative; width: 72px; border-radius: 12px; }
-.faixa-capa .capa { border-radius: 12px; background: rgb(0 0 0 / .3); box-shadow: 0 8px 16px rgb(0 0 0 / .35); }
+.faixa-capa .capa { border-radius: 12px; background: var(--veu); box-shadow: 0 8px 16px rgb(0 0 0 / .35); }
 
 .selo {
     position: absolute;
@@ -525,6 +585,8 @@ a { color: inherit; }
     scrollbar-width: none;
     background: var(--fundo);
 }
+
+.indice::-webkit-scrollbar { display: none; }
 
 .etiqueta {
     flex: none;
@@ -839,7 +901,7 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
 
 /* ---------- Cadastro ---------- */
 
-#tela-form { min-height: 100dvh; background: var(--cor); transition: background .3s; }
+#tela-form { min-height: 100dvh; background: var(--cor); color: var(--sobre-cor); transition: background .3s; }
 
 #form {
     max-width: 720px;
@@ -852,7 +914,7 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
 #form .topo { justify-content: flex-start; padding-bottom: 0; }
 #form .titulo { font-size: 2.25rem; }
 
-.previa { width: 162px; justify-self: center; background: rgb(0 0 0 / .25); box-shadow: 0 14px 24px rgb(0 0 0 / .3); }
+.previa { width: 162px; justify-self: center; background: var(--veu); box-shadow: 0 14px 24px rgb(0 0 0 / .3); }
 
 .painel {
     display: grid;
@@ -860,13 +922,14 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
     padding: 20px;
     border-radius: 28px;
     background: var(--fundo);
+    color: var(--texto);
 }
 
 .campo { min-width: 0; border: 0; }
 .campo label, .campo legend, .campo-titulo { font-weight: 600; }
 .campo legend { padding: 0; }
 
-.campo input[type="text"], .campo input[type="url"], .campo textarea, .campo select {
+.campo input[type="text"], .campo input[type="url"], .campo textarea {
     width: 100%;
     height: 50px;
     margin-top: 6px;
@@ -876,7 +939,7 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
     background: var(--superficie);
 }
 
-.campo textarea { display: block; height: auto; padding: 12px 14px; resize: none; field-sizing: content; min-height: 76px; max-height: 40dvh; }
+.campo textarea { display: block; height: auto; padding: 12px 14px; resize: none; field-sizing: content; min-height: 76px; max-height: 26dvh; }
 
 .campo input::placeholder, .campo textarea::placeholder { color: #9a96a8; opacity: 1; }
 .campo [aria-invalid="true"] { border-color: var(--perigo-texto); }
@@ -884,10 +947,90 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
 .ajuda, .erro { margin-top: 6px; font-size: .9375rem; color: var(--apoio); }
 .erro, .ajuda.com-erro { color: var(--perigo-texto); }
 
+/* Lista de seleção (js/escolha.js) */
+.escolha {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 50px;
+    margin-top: 6px;
+    padding: 6px 14px;
+    border: 2px solid var(--borda);
+    border-radius: 16px;
+    background: var(--fundo);
+    text-align: left;
+}
+
+.escolha > .icone { margin-left: auto; color: var(--apoio); transition: transform .2s; }
+.escolha[aria-expanded="true"] { border-color: var(--destaque); }
+.escolha[aria-expanded="true"] > .icone { transform: rotate(180deg); }
+.escolha-valor { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.escolha-valor strong { font-weight: 500; }
+.escolha .icone-trofeu, .escolha-painel .icone-trofeu { width: 22px; height: 22px; }
+
+.escolha-painel {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 6px;
+    overflow: hidden;
+    border: 1px solid #4a4557;
+    border-radius: 20px;
+    background: var(--elevada);
+    color: var(--texto);
+    box-shadow: 0 16px 40px rgb(0 0 0 / .6);
+}
+
+/* Sem :popover-open, "display: flex" deixaria o painel sempre à vista */
+.escolha-painel:popover-open { display: flex; flex-direction: column; }
+
+.escolha-busca {
+    flex: none;
+    height: 46px;
+    margin-bottom: 6px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--fundo);
+}
+
+.folha-alta .campo .escolha-busca { width: 100%; height: 46px; margin: 0 0 6px; border: 0; border-radius: 14px; }
+.escolha-busca::placeholder { color: #a5a1b3; opacity: 1; }
+.escolha-busca:focus-visible { outline-width: 2px; outline-offset: -2px; outline-color: var(--destaque); }
+
+.escolha-lista { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: 14px; }
+.escolha-lista:focus-visible { outline: none; }
+
+.escolha-opcao {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 46px;
+    padding: 7px 12px;
+    border-radius: 12px;
+    cursor: pointer;
+}
+
+.escolha-opcao.em-destaque { background: #413c4d; }
+.escolha-opcao > .icone { width: 18px; height: 18px; margin-left: auto; color: var(--destaque); }
+.escolha-textos { min-width: 0; overflow-wrap: anywhere; }
+.escolha-textos > * { display: block; line-height: 1.25; }
+.escolha-textos > strong { font-weight: 600; }
+.escolha-textos > span { font-size: .875rem; color: #c2becf; }
+.folha .escolha-nada { margin: 0; padding: 12px 14px; }
+
 .opcoes-imagem { display: flex; flex-wrap: wrap; column-gap: 24px; }
 
 .cores > div, .opcoes > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.cores > div { gap: 4px; margin-top: 2px; }
+.cores > div { gap: 4px; margin: 2px 0 0 -5px; }
+.cores-nome { margin-top: 10px; font-size: .9375rem; color: var(--apoio); }
+.cores-nome span { margin-left: 8px; font-size: .875rem; }
+.cores-acoes { display: flex; flex-wrap: wrap; column-gap: 24px; }
+
+/* Criar mais uma */
+.nova-cor { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; }
+.nova-cor .icone { width: 36px; height: 36px; padding: 8px; border: 2px dashed var(--borda); border-radius: 50%; color: #cdc9d8; }
 
 /* As opções são botões de rádio de verdade: funcionam com as setas do teclado */
 .cores input, .opcoes input { position: absolute; opacity: 0; pointer-events: none; }
@@ -900,6 +1043,8 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
     border: 3px solid transparent;
     border-radius: 50%;
     background: var(--cor) padding-box;
+    /* Uma cor quase igual à do painel ainda se vê */
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18);
 }
 
 .cores input:checked + span { border-color: #fff; }
@@ -941,9 +1086,99 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
 /* Folha com formulário: rola por dentro */
 .folha-alta { max-width: 560px; max-height: 94dvh; overflow-y: auto; }
 .folha-alta form, .so-tarefa { display: grid; gap: 16px; }
-.folha-alta .campo input, .folha .campo textarea, .folha-alta .campo select { background: var(--fundo); }
+.folha-alta .campo input, .folha .campo textarea { background: var(--fundo); }
 .folha .erro { margin: 6px 0 0; color: var(--perigo-texto); }
 .folha-alta .folha-botoes .botao:last-child { flex: 2; }
+
+/* Criar cor (js/seletor-cor.js) */
+.folha-cor { max-width: 480px; }
+.folha-cor .colar-corpo { display: grid; align-content: start; gap: 14px; }
+.folha-cor .colar-corpo .campo { margin: 0; }
+.folha-cor .campo input[type="text"] { background: var(--fundo); }
+
+/* Como no app: o título e a barra em cima da cor, e o botão no fundo escuro */
+.cor-previa { display: flex; align-items: center; gap: 14px; padding: 6px 14px 6px 6px; border-radius: 20px; background: var(--fundo); }
+.cor-previa-fundo { flex: 1; min-width: 0; display: grid; gap: 10px; padding: 14px 16px; border-radius: 15px; background: var(--cor); color: var(--sobre-cor); }
+
+.cor-previa strong { font-family: var(--fonte-titulo); font-weight: 900; font-size: 1.875rem; line-height: 1; text-transform: uppercase; }
+.cor-previa .barra { width: 100%; background: var(--trilho); }
+.cor-previa .barra div { width: 60%; }
+.cor-previa[data-tom="claro"] .barra div { background: var(--sobre-cor); }
+.cor-previa > span { flex: none; padding: 7px 16px; border-radius: 18px; background: var(--destaque); color: var(--sobre-destaque); font-size: .9375rem; font-weight: 700; }
+
+.cor-pontas { display: flex; gap: 8px; }
+
+.cor-pontas > button:not(.botao-icone) {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 0 12px;
+    border: 2px solid transparent;
+    border-radius: 16px;
+    background: var(--elevada);
+    font-weight: 600;
+}
+
+.cor-pontas > button[aria-pressed="true"] { border-color: #fff; }
+.cor-pontas span { width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3); }
+#cor-gradiente[hidden] ~ .cor-so-gradiente { display: none; }
+.cor-so-gradiente label span { width: 52px; justify-content: center; padding: 0; }
+
+/* Da esquerda para a direita, saturação; de baixo para cima, brilho */
+.cor-quadro {
+    position: relative;
+    height: clamp(110px, 22dvh, 180px);
+    border-radius: 16px;
+    background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent), var(--matiz, red);
+    cursor: crosshair;
+    touch-action: none;
+}
+
+.cor-alca {
+    position: absolute;
+    width: 26px;
+    height: 26px;
+    margin: -13px 0 0 -13px;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / .5), 0 2px 8px rgb(0 0 0 / .5);
+}
+
+.cor-matiz { width: 100%; height: 44px; margin: -8px 0; background: none; appearance: none; cursor: pointer; }
+
+.cor-matiz::-webkit-slider-runnable-track {
+    height: 18px;
+    border-radius: 9px;
+    background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+
+.cor-matiz::-moz-range-track {
+    height: 18px;
+    border-radius: 9px;
+    background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+
+.cor-matiz::-webkit-slider-thumb {
+    width: 26px;
+    height: 26px;
+    margin-top: -4px;
+    appearance: none;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / .5), 0 2px 8px rgb(0 0 0 / .5);
+}
+
+.cor-matiz::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: 0 0 0 1px rgb(0 0 0 / .5), 0 2px 8px rgb(0 0 0 / .5);
+}
 
 /* Colar a lista: o meio rola e os botões ficam sempre à vista */
 .folha-colar { max-width: 620px; padding: 0; }
@@ -1052,7 +1287,8 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
     #tela-inicio .topo { padding: 16px 40px 12px; }
     .campo-de-cor span { left: 40px; right: 40px; font-size: calc(var(--capa-altura) * .75); }
 
-    .seta { display: grid; position: absolute; top: calc(50% - 36px); width: 56px; height: 56px; background: rgb(0 0 0 / .5); }
+    .seta { display: grid; position: absolute; top: calc(50% - 36px); width: 56px; height: 56px; background: rgb(0 0 0 / .5); color: #fff; }
+    .seta:hover { background: rgb(0 0 0 / .7); }
     .seta:disabled { visibility: hidden; }
     .seta-esquerda { left: 40px; }
     .seta-direita { right: 40px; }

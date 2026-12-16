@@ -4,7 +4,7 @@
  * As regras ficam em guia.js. Quem grava é o app.js, pela função "mudar" recebida em criar().
  */
 
-/* global Regras, Guia, Arrastar, Elementos */
+/* global Regras, Guia, Arrastar, Elementos, Escolha */
 /* exported TelaGuia */
 const TelaGuia = (function () {
     "use strict";
@@ -537,14 +537,18 @@ const TelaGuia = (function () {
             folha.scrollTop = 0;
         }
 
+        const escolhaDeTrofeu = Escolha.criar($("item-trofeu"), { rotulo: $("item-trofeu-rotulo"), dicaDaBusca: "Procurar um troféu" });
+
         // Os livres e o que já está ligado a esta tarefa
         function listarTrofeus(atual) {
             const livres = new Set(Guia.trofeusLivres(jogo).map((trofeu) => trofeu.id));
             const opcoes = jogo.trofeus.filter((trofeu) => livres.has(trofeu.id) || trofeu.id === atual);
-            $("item-trofeu").replaceChildren(new Option("Nenhum", ""), ...opcoes.map((trofeu) => (
-                new Option(`${trofeu.nome} (${Regras.NOME_DO_NIVEL[trofeu.nivel] ?? "Secreto"})`, trofeu.id)
-            )));
-            $("item-trofeu").value = atual ?? "";
+            escolhaDeTrofeu.definir([{ id: "", nome: "Nenhum" }, ...opcoes.map((trofeu) => ({
+                id: trofeu.id,
+                nome: trofeu.nome,
+                detalhe: trofeu.oculto && !trofeu.feito ? "Oculto" : trofeu.descricao,
+                icone: { id: "trofeu", classe: `icone-trofeu nivel-${trofeu.nivel}`, rotulo: Regras.NOME_DO_NIVEL[trofeu.nivel] ?? "Secreto" }
+            }))], atual ?? "");
             $("item-campo-trofeu").hidden = opcoes.length === 0;
         }
 
@@ -602,7 +606,7 @@ const TelaGuia = (function () {
             const dados = {
                 texto,
                 dica: $("item-dica").value,
-                trofeuId: $("item-trofeu").value || null,
+                trofeuId: escolhaDeTrofeu.valor() || null,
                 subtarefas: [...$("item-subtarefas").children].map((linha) => ({
                     id: linha.dataset.id, feito: linha.dataset.feito === "true", texto: linha.querySelector("input").value
                 }))

@@ -5,20 +5,10 @@
  */
 
 /* exported Regras */
-const Regras = (function () {
+const Regras = (function (Cores) {
     "use strict";
 
     // ---------- Constantes ----------
-
-    // Os tons de cada cor ficam no css/style.css, em [data-cor]
-    const CORES = Object.freeze([
-        { id: "vermelho", nome: "Vermelho" },
-        { id: "verde-agua", nome: "Verde-água" },
-        { id: "azul", nome: "Azul" },
-        { id: "laranja", nome: "Laranja" },
-        { id: "roxo", nome: "Roxo" },
-        { id: "grafite", nome: "Grafite" }
-    ].map(Object.freeze));
 
     const PLATAFORMAS = Object.freeze(["PS5", "PS4", "Outra"]);
 
@@ -35,7 +25,7 @@ const Regras = (function () {
 
     const TIPO_ITEM = Object.freeze({ TAREFA: "tarefa", TEXTO: "texto" });
 
-    const PADRAO = Object.freeze({ COR: "roxo", PLATAFORMA: "PS5", SITUACAO: "quero" });
+    const PADRAO = Object.freeze({ COR: Cores.PADRAO, PLATAFORMA: "PS5", SITUACAO: "quero" });
 
     const LIMITES = Object.freeze({
         JOGOS: 200,
@@ -102,7 +92,7 @@ const Regras = (function () {
         return {
             nome: texto(nome, LIMITES.NOME_JOGO),
             capa: { url: urlDeImagem(url), imagem: typeof imagem === "string" && imagem ? imagem : null },
-            cor: umDe(cor, CORES.map((item) => item.id), PADRAO.COR),
+            cor: Cores.ler(cor),
             plataforma: umDe(plataforma, PLATAFORMAS, PADRAO.PLATAFORMA),
             situacao: umDe(situacao, SITUACOES.map((item) => item.id), PADRAO.SITUACAO)
         };
@@ -257,7 +247,6 @@ const Regras = (function () {
     }
 
     return Object.freeze({
-        CORES,
         PLATAFORMAS,
         SITUACOES,
         NIVEIS,
@@ -277,7 +266,7 @@ const Regras = (function () {
         buscarJogos,
         ultimoAberto
     });
-})();
+})(typeof Cores === "undefined" ? require("./cores.js") : Cores); // eslint-disable-line no-undef -- require: só nos testes
 
 if (typeof module !== "undefined" && module.exports) {
     module.exports = Regras;

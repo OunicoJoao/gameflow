@@ -4,6 +4,7 @@
  * O texto entra sempre como texto, nunca como HTML.
  */
 
+/* global Cores */
 /* exported Elementos */
 const Elementos = (function () {
     "use strict";
@@ -55,17 +56,41 @@ const Elementos = (function () {
         return caixa;
     }
 
-    // Botões de rádio: { id, nome }. Com comCor, cada um é um círculo da cor do id.
-    function criarOpcoes(destino, nome, opcoes, { comCor = false } = {}) {
+    /*
+     * Dá a um elemento, e a tudo dentro dele, a cor de um jogo: pronta ou criada (veja cores.js).
+     * As variáveis que muda estão explicadas no começo do css/style.css.
+     */
+    function pintar(elemento, cor) {
+        if (Cores.ehPronta(cor)) {
+            elemento.dataset.cor = cor;
+            delete elemento.dataset.tom;
+            elemento.style.removeProperty("--cor");
+            elemento.style.removeProperty("--destaque");
+            return;
+        }
+        const { fundo, destaque, tom } = Cores.estiloDe(cor);
+        elemento.dataset.cor = "criada";
+        elemento.dataset.tom = tom;
+        elemento.style.setProperty("--cor", fundo);
+        elemento.style.setProperty("--destaque", destaque);
+    }
+
+    // Botões de rádio: { id, nome }. Com "cor", a opção é um círculo pintado com ela; com "giro", uma seta.
+    function criarOpcoes(destino, nome, opcoes) {
         destino.replaceChildren(...opcoes.map((opcao) => {
             const rotulo = criar("label");
             const campo = criar("input");
             campo.type = "radio";
             campo.name = nome;
             campo.value = opcao.id;
-            const visual = criar("span", "", comCor ? undefined : opcao.nome);
-            if (comCor) {
-                visual.dataset.cor = opcao.id;
+            const soDesenho = Boolean(opcao.cor) || opcao.giro !== undefined;
+            const visual = criar("span", "", soDesenho ? undefined : opcao.nome);
+            if (opcao.cor) pintar(visual, opcao.cor);
+            if (opcao.giro !== undefined) {
+                visual.append(criarIcone("direcao"));
+                visual.firstChild.style.transform = `rotate(${opcao.giro}deg)`;
+            }
+            if (soDesenho) {
                 campo.setAttribute("aria-label", opcao.nome);
                 rotulo.title = opcao.nome;
             }
@@ -106,5 +131,5 @@ const Elementos = (function () {
         });
     }
 
-    return Object.freeze({ criar, criarIcone, criarBotao, criarCaixa, criarOpcoes, acertarFilhos, criarMemoria });
+    return Object.freeze({ criar, criarIcone, criarBotao, criarCaixa, pintar, criarOpcoes, acertarFilhos, criarMemoria });
 })();
