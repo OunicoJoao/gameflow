@@ -15,11 +15,12 @@ const TelaJogos = (function () {
 
     /*
      * obterJogos() e obterOrdem(): os jogos e a ordem escolhida pela pessoa (null: automática)
+     * obterDlcs(id): as DLCs de um jogo, que não aparecem aqui sozinhas
      * mudarOrdem(mudanca, aviso): grava a lista de ids que mudanca(ids) devolver; null volta à automática
      * mostrarNoInicio(ids, visivel, aviso): põe ou tira jogos da tela inicial
      * criarCapa(jogo): o elemento da capa
      */
-    function criar({ obterJogos, obterOrdem, mudarOrdem, mostrarNoInicio, criarCapa }) {
+    function criar({ obterJogos, obterDlcs, obterOrdem, mudarOrdem, mostrarNoInicio, criarCapa }) {
         const grade = $("grade");
         const busca = $("busca");
         const memoria = criarMemoria();
@@ -41,7 +42,7 @@ const TelaJogos = (function () {
         }
 
         function detalhesDe(jogo) {
-            return `${Regras.nomeDaSituacao(jogo.situacao)} · ${Regras.progresso(jogo).texto}`;
+            return `${Regras.nomeDaSituacao(jogo)} · ${Regras.progresso(jogo).texto}`;
         }
 
         function criarCartao(jogo) {
@@ -51,6 +52,8 @@ const TelaJogos = (function () {
             link.href = Rotas.criar({ tela: Rotas.TELA.JOGO, id: jogo.id });
             link.dataset.foco = `abrir:${jogo.id}`;
             link.append(criarCapa(jogo), criarElemento("strong", "", jogo.nome), criarElemento("small", "", detalhesDe(jogo)));
+            const dlcs = obterDlcs(jogo.id).length;
+            if (dlcs) link.append(criarElemento("small", "", `${dlcs} ${dlcs === 1 ? "DLC" : "DLCs"}`));
             if (!jogo.visivel) link.append(criarElemento("small", "jogo-fora", "Fora da tela inicial"));
             item.append(link, criarOlho(jogo));
             return item;
@@ -61,7 +64,7 @@ const TelaJogos = (function () {
             linha.dataset.jogo = jogo.id;
             linha.classList.toggle("escondido", !jogo.visivel);
             const textos = criarElemento("span", "linha-jogo-textos");
-            textos.append(criarElemento("strong", "", jogo.nome), criarElemento("small", "", jogo.visivel ? Regras.nomeDaSituacao(jogo.situacao) : "Fora da tela inicial"));
+            textos.append(criarElemento("strong", "", jogo.nome), criarElemento("small", "", jogo.visivel ? Regras.nomeDaSituacao(jogo) : "Fora da tela inicial"));
             const setas = criarElemento("span", "setas");
             [["subir", "Subir", -1], ["descer", "Descer", 1]].forEach(([icone, nome, passo]) => setas.append(criarBotao({
                 classe: "botao-icone", icone, rotulo: `${nome} ${jogo.nome}`, foco: `${icone}:${jogo.id}`,
@@ -76,7 +79,7 @@ const TelaJogos = (function () {
         function desenhar() {
             const jogos = Regras.ordenarJogos(obterJogos(), obterOrdem());
             const termo = organizando ? "" : busca.value;
-            const achados = Regras.buscarJogos(jogos, termo);
+            const achados = Regras.buscarJogos(jogos, termo, (jogo) => [jogo, ...obterDlcs(jogo.id)].map((cada) => cada.nome));
             const visiveis = jogos.filter((jogo) => jogo.visivel).length;
 
             const comFoco = document.activeElement;
@@ -99,7 +102,7 @@ const TelaJogos = (function () {
 
             grade.classList.toggle("grade", !organizando);
             grade.classList.toggle("lista-de-jogos", organizando);
-            acertarFilhos(grade, achados.map((jogo) => memoria.usar(jogo, String(organizando), () => (organizando ? criarLinha(jogo) : criarCartao(jogo)))));
+            acertarFilhos(grade, achados.map((jogo) => memoria.usar(jogo, `${organizando} ${obterDlcs(jogo.id).length}`, () => (organizando ? criarLinha(jogo) : criarCartao(jogo)))));
 
             if (chave && document.activeElement !== comFoco) {
                 [...grade.querySelectorAll("[data-foco]")].find((elemento) => elemento.dataset.foco === chave)?.focus({ preventScroll: true });

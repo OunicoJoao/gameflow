@@ -10,7 +10,7 @@ const Backup = (function (Regras, Cores, Juntar) {
     "use strict";
 
     const APP = "gameflow";
-    const VERSAO = 3; // 2: cores criadas pela pessoa; 3: só alguns jogos ou partes
+    const VERSAO = 4; // 2: cores criadas pela pessoa; 3: só alguns jogos ou partes; 4: DLCs
     const DIA = 24 * 60 * 60 * 1000;
     const DIAS_SEM_BACKUP = 30;
     const DIAS_ENTRE_LEMBRETES = 7;
@@ -58,9 +58,12 @@ const Backup = (function (Regras, Cores, Juntar) {
         };
     }
 
-    // Com todas as partes, vai até um jogo que só tem o cadastro
+    // Com todas as partes, vai até um jogo que só tem o cadastro. Uma DLC leva o principal junto.
     function comConteudo(jogos, partes) {
-        return Juntar.saoTodas(partes) ? jogos : jogos.filter((jogo) => Juntar.temAlgo(contarPartes(jogo, partes)));
+        if (Juntar.saoTodas(partes)) return jogos;
+        const cheios = jogos.filter((jogo) => Juntar.temAlgo(contarPartes(jogo, partes)));
+        const ids = new Set(cheios.flatMap((jogo) => [jogo.id, jogo.dlcDe]));
+        return jogos.filter((jogo) => ids.has(jogo.id));
     }
 
     function contarPartes(jogo, partes) {
@@ -117,7 +120,7 @@ const Backup = (function (Regras, Cores, Juntar) {
         const partes = Juntar.TODAS.filter((parte) => antigo || (Array.isArray(dados.partes) && dados.partes.includes(parte)));
         if (!partes.length) return { erro: ERRO.INVALIDO };
         return {
-            jogos: jogos.map((jogo) => Juntar.filtrar(jogo, partes)),
+            jogos: Regras.acertarDlcs(jogos).map((jogo) => Juntar.filtrar(jogo, partes)),
             imagens,
             paleta: Cores.lerPaleta(dados.paleta),
             ordem: Regras.lerOrdem(dados.ordem),
@@ -134,8 +137,8 @@ const Backup = (function (Regras, Cores, Juntar) {
      * Normalizar deixa os campos sempre na mesma ordem, para a comparação por texto valer.
      */
     function conteudo(jogo) {
-        const { nome, capa, cor, plataforma, situacao, visivel, secoes, trofeus } = Regras.normalizarJogo(jogo);
-        return JSON.stringify([nome, capa.url || capa.imagem, cor, plataforma, situacao, visivel, secoes, trofeus]);
+        const { nome, capa, cor, plataforma, situacao, visivel, dlcDe, secoes, trofeus } = Regras.normalizarJogo(jogo);
+        return JSON.stringify([nome, capa.url || capa.imagem, cor, plataforma, situacao, visivel, dlcDe, secoes, trofeus]);
     }
 
     // Os jogos que só existem aqui: são os que "Substituir tudo" apaga
@@ -145,37 +148,52 @@ const Backup = (function (Regras, Cores, Juntar) {
     }
 
     /*
-     * O que acontece com cada jogo do arquivo: { jogo, meu, resultado, mudou, conta, trouxe }.
+     * O que acontece com cada jogo do arquivo: { jogo, dono, meu, resultado, mudou, conta, trouxe }.
      * "meu" é o jogo do aparelho que o recebe, ou null se ele entra como novo. "conta" é o que ele
-     * tem no arquivo, só das partes pedidas.
-     * destino: { id do jogo no arquivo: id do meu jogo, ou "" para entrar como novo }, quando a
+     * tem no arquivo, só das partes pedidas. Cada principal vem seguido das DLCs dele, e "dono" é o
+     * id do principal no arquivo: as DLCs vão para onde ele for.
+     * destino: { id do principal no arquivo: id do meu jogo, ou "" para entrar como novo }, quando a
      * pessoa escolhe outro lugar.
      */
     function conferir(meus, { jogos, partes: noArquivo }, { modo = MODO.FALTA, partes = noArquivo, destino = {}, agora } = {}) {
         const trazer = noArquivo.filter((parte) => partes.includes(parte));
         const ids = new Set(meus.map((jogo) => jogo.id));
-        const pares = Juntar.casarJogos(meus, jogos);
-        return jogos.map((jogo) => {
-            const meu = Object.hasOwn(destino, jogo.id)
-                ? meus.find((outro) => outro.id === destino[jogo.id]) ?? null
-                : pares.get(jogo) ?? null;
+        const meusPrincipais = Regras.principais(meus);
+        const principais = Regras.principais(jogos);
+        const pares = Juntar.casarJogos(meusPrincipais, principais);
+
+        // Sem nada para trazer, um jogo novo seria só um nome
+        const temOQueTrazer = (jogo) => Juntar.saoTodas(trazer) || Juntar.temAlgo(contarPartes(jogo, trazer));
+
+        function conferirUm(jogo, { dono, meu, dlcDe, trazerCadastro = false }) {
             const conta = contarPartes(jogo, trazer);
-            // Sem nada para trazer, um jogo novo seria só um nome
-            const temOQueTrazer = Juntar.saoTodas(trazer) || Juntar.temAlgo(conta);
+            const nada = { ...conta, completados: 0, fora: 0 };
             if (!meu) {
-                const parcial = Juntar.filtrar(jogo, trazer);
-                const resultado = ids.has(jogo.id) ? { ...parcial, id: Regras.novoId("j") } : parcial;
-                return { jogo, meu, resultado, mudou: temOQueTrazer, conta, trouxe: { ...conta, completados: 0, fora: 0 } };
+                const id = ids.has(jogo.id) ? Regras.novoId("j") : jogo.id;
+                const resultado = { ...Juntar.filtrar(jogo, trazer), id, dlcDe };
+                return { jogo, dono, meu, resultado, mudou: trazerCadastro || temOQueTrazer(jogo), conta, trouxe: nada };
             }
-            const { jogo: resultado, trouxe } = temOQueTrazer
+            const { jogo: resultado, trouxe } = temOQueTrazer(jogo)
                 ? Juntar.juntar(meu, jogo, { modo, partes: trazer, ...(agora && { agora }) })
-                : { jogo: meu, trouxe: { ...conta, completados: 0, fora: 0 } };
-            return { jogo, meu, resultado, mudou: resultado !== meu && conteudo(resultado) !== conteudo(meu), conta, trouxe };
+                : { jogo: meu, trouxe: nada };
+            return { jogo, dono, meu, resultado, mudou: resultado !== meu && conteudo(resultado) !== conteudo(meu), conta, trouxe };
+        }
+
+        return principais.flatMap((jogo) => {
+            const meu = Object.hasOwn(destino, jogo.id)
+                ? meusPrincipais.find((outro) => outro.id === destino[jogo.id]) ?? null
+                : pares.get(jogo) ?? null;
+            const dlcs = Regras.dlcsDe(jogos, jogo.id);
+            const principal = conferirUm(jogo, { dono: jogo.id, meu, dlcDe: null, trazerCadastro: dlcs.some(temOQueTrazer) });
+            const paresDeDlc = Juntar.casarJogos(meu ? Regras.dlcsDe(meus, meu.id) : [], dlcs);
+            return [principal, ...dlcs.map((dlc) => conferirUm(dlc, {
+                dono: jogo.id, meu: paresDeDlc.get(dlc) ?? null, dlcDe: principal.resultado.id
+            }))];
         });
     }
 
     /*
-     * { salvar: jogos, excluir: ids, total: quantos jogos ficam no aparelho }
+     * { salvar: jogos, excluir: ids, total: quantos jogos ficam no aparelho, sem contar as DLCs }
      * conferidos: o que conferir() devolveu, só com os jogos que a pessoa quer.
      */
     function planejar(meus, conferidos) {
@@ -183,7 +201,7 @@ const Backup = (function (Regras, Cores, Juntar) {
         return {
             salvar: mudam.map((item) => item.resultado),
             excluir: [],
-            total: meus.length + mudam.filter((item) => !item.meu).length
+            total: Regras.principais(meus).length + mudam.filter((item) => !item.meu && !item.resultado.dlcDe).length
         };
     }
 
@@ -193,7 +211,7 @@ const Backup = (function (Regras, Cores, Juntar) {
         return {
             salvar: jogos.filter((jogo) => !porId.has(jogo.id) || conteudo(porId.get(jogo.id)) !== conteudo(jogo)),
             excluir: soMeus(meus, jogos).map((jogo) => jogo.id),
-            total: jogos.length
+            total: Regras.principais(jogos).length
         };
     }
 

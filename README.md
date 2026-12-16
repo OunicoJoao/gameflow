@@ -18,6 +18,7 @@ O GameFlow funciona no computador e no celular, **sem cadastro e sem login**. Tu
 - **Acompanhar os troféus**, de bronze a platina, com os perdíveis marcados e os ocultos sem spoiler
 - **Colar a lista de troféus** copiada do PSNProfiles, sem digitar um por um
 - **Ligar um troféu a uma tarefa:** concluir um marca o outro
+- **Separar as DLCs:** cada uma com o próprio guia e os próprios troféus, dentro do jogo dela
 
 ## Como usar
 
@@ -54,14 +55,25 @@ Bom saber:
 - **Troféus que você já ganhou:** entram como pendentes. Marque-os no app
 - **Outros sites:** também funciona com listas de nome e descrição. Se o site não disser o nível, toque nele para trocar
 
-### 4. Escolha o seu foco
+### 4. Adicione as DLCs
+
+Abra o jogo e toque em **DLCs → Adicionar DLC**. No computador, o botão fica na lateral, abaixo do jogo. O cadastro é igual ao do jogo.
+
+- Cada DLC tem cor, guia e troféus próprios, e aparece embaixo do jogo na tela inicial
+- Os troféus dela não contam no progresso do jogo nem na platina
+- Com todos os troféus ganhos, a DLC fica como **Completo**
+- Quando você termina o guia do jogo, o **próximo passo** da tela inicial segue para o da DLC
+
+No PSNProfiles, os troféus das DLCs ficam na mesma página, depois dos do jogo. Copie só o grupo da DLC e cole na página dela.
+
+### 5. Escolha o seu foco
 
 No botão dos quatro quadrados, **Todos os jogos**:
 
 - **Olho:** mostra ou tira um jogo da tela inicial. Cadastre quantos quiser e deixe à vista só os do momento
 - **Organizar:** arraste os jogos ou use as setas para definir a ordem da tela inicial
 
-### 5. Jogue
+### 6. Jogue
 
 Na tela inicial, role até o jogo e veja o **próximo passo**. Terminou? Abra o guia e toque em **Feito**.
 
@@ -106,6 +118,8 @@ Ao **importar**, você também marca os jogos e as partes, mesmo que o arquivo t
 | **Substituir tudo** | O aparelho fica igual ao backup, e os outros jogos são apagados. Só aparece em um backup completo |
 
 O GameFlow reconhece o jogo pelo nome, mesmo que ele tenha sido cadastrado em outro aparelho. Se o nome for diferente, marque só esse jogo e escolha o lugar certo em **Colocar em**.
+
+As DLCs vão e vêm junto com o jogo delas.
 
 Os itens que chegam trazem a marca de feito que tinham no arquivo. Importou sem querer? Toque em **Desfazer** no aviso.
 

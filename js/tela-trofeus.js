@@ -75,7 +75,9 @@ const TelaTrofeus = (function () {
         }
 
         function desenharNiveis() {
-            $("trofeus-niveis").replaceChildren(...Guia.contarNiveis(jogo).map(({ nivel, feitos, total }) => {
+            // Uma DLC quase nunca tem platina: sem nenhuma, o nível nem aparece
+            const niveis = Guia.contarNiveis(jogo).filter(({ nivel, total }) => !jogo.dlcDe || nivel !== "platina" || total > 0);
+            $("trofeus-niveis").replaceChildren(...niveis.map(({ nivel, feitos, total }) => {
                 const item = criarElemento("li");
                 item.append(
                     criarIcone("trofeu", { classe: `icone-trofeu nivel-${nivel}` }),

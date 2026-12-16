@@ -29,6 +29,7 @@ const Regras = (function (Cores) {
 
     const LIMITES = Object.freeze({
         JOGOS: 200,
+        DLCS: 20, // de cada jogo
         SECOES: 50,
         ITENS: 500,
         TROFEUS: 300,
@@ -82,7 +83,7 @@ const Regras = (function (Cores) {
     function validarCadastro({ nome, url }) {
         const erros = {};
         const limpo = typeof nome === "string" ? nome.trim() : "";
-        if (!limpo) erros.nome = "Escreva o nome do jogo.";
+        if (!limpo) erros.nome = "Escreva o nome.";
         else if (limpo.length > LIMITES.NOME_JOGO) erros.nome = `Use até ${LIMITES.NOME_JOGO} caracteres.`;
         if (url && url.trim() && !urlDeImagem(url)) erros.url = "O endereço precisa começar com https://";
         return erros;
@@ -99,7 +100,8 @@ const Regras = (function (Cores) {
     }
 
     function criarJogo(dados, agora = new Date().toISOString()) {
-        return { id: novoId("j"), ...lerCadastro(dados), visivel: true, criadoEm: agora, alteradoEm: agora, abertoEm: agora, secoes: [], trofeus: [] };
+        const { dlcDe = null } = dados;
+        return { id: novoId("j"), ...lerCadastro(dados), visivel: true, dlcDe, criadoEm: agora, alteradoEm: agora, abertoEm: agora, secoes: [], trofeus: [] };
     }
 
     // Muda só o cadastro: o guia, os troféus e as outras datas continuam
@@ -198,11 +200,34 @@ const Regras = (function (Cores) {
             id,
             ...cadastro,
             visivel: bruto.visivel !== false, // os jogos de antes desta opção aparecem no início
+            dlcDe: texto(bruto.dlcDe, 60) || null,
             criadoEm,
             alteradoEm: dataIso(bruto.alteradoEm, criadoEm),
             abertoEm: dataIso(bruto.abertoEm, criadoEm),
             ...acertarLigacoes(secoes, trofeus)
         };
+    }
+
+    // ---------- DLCs ----------
+
+    /*
+     * Uma DLC é um jogo com "dlcDe": o id do jogo principal. Tem guia, troféus, cor e situação
+     * próprios, mas só aparece dentro do principal. Uma DLC não tem outras DLCs.
+     *
+     * Sem o principal, ela sumiria do app: aqui ela vira um jogo comum, para nada se perder.
+     */
+    function acertarDlcs(jogos) {
+        const principais = new Set(jogos.filter((jogo) => !jogo.dlcDe).map((jogo) => jogo.id));
+        return jogos.map((jogo) => (jogo.dlcDe && !principais.has(jogo.dlcDe) ? { ...jogo, dlcDe: null } : jogo));
+    }
+
+    function principais(jogos) {
+        return jogos.filter((jogo) => !jogo.dlcDe);
+    }
+
+    // Na ordem em que foram adicionadas
+    function dlcsDe(jogos, id) {
+        return jogos.filter((jogo) => jogo.dlcDe === id).sort((a, b) => Date.parse(a.criadoEm) - Date.parse(b.criadoEm));
     }
 
     // ---------- Consultas ----------
@@ -218,8 +243,13 @@ const Regras = (function (Cores) {
         };
     }
 
-    function nomeDaSituacao(id) {
-        return SITUACOES.find((situacao) => situacao.id === id)?.nome ?? "";
+    // Uma DLC não tem platina: a última situação dela é "Completo"
+    function situacoesDe(ehDlc) {
+        return ehDlc ? SITUACOES.map((situacao) => (situacao.id === "platinado" ? { ...situacao, nome: "Completo" } : situacao)) : SITUACOES;
+    }
+
+    function nomeDaSituacao({ situacao, dlcDe }) {
+        return situacoesDe(Boolean(dlcDe)).find((outra) => outra.id === situacao)?.nome ?? "";
     }
 
     // Jogando, pausado, quero jogar e platinado; em cada grupo, o aberto por último vem primeiro
@@ -261,13 +291,13 @@ const Regras = (function (Cores) {
         return valor.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
     }
 
-    // Procura pelo nome, sem diferenciar maiúsculas e acentos; cada palavra pode estar em qualquer lugar
-    function buscarJogos(jogos, termo) {
+    /*
+     * Procura pelo nome, sem diferenciar maiúsculas e acentos; cada palavra pode estar em qualquer
+     * lugar. nomesDe(jogo): os nomes que levam a ele, quando não é só o próprio.
+     */
+    function buscarJogos(jogos, termo, nomesDe = (jogo) => [jogo.nome]) {
         const palavras = semAcento(termo).split(/\s+/).filter(Boolean);
-        return jogos.filter((jogo) => {
-            const nome = semAcento(jogo.nome);
-            return palavras.every((palavra) => nome.includes(palavra));
-        });
+        return jogos.filter((jogo) => nomesDe(jogo).map(semAcento).some((nome) => palavras.every((palavra) => nome.includes(palavra))));
     }
 
     // O aberto por último; null se não houver jogos
@@ -289,7 +319,11 @@ const Regras = (function (Cores) {
         criarJogo,
         editarCadastro,
         normalizarJogo,
+        acertarDlcs,
+        principais,
+        dlcsDe,
         progresso,
+        situacoesDe,
         nomeDaSituacao,
         ordenarJogos,
         lerOrdem,

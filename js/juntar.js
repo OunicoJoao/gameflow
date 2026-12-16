@@ -310,7 +310,7 @@ const Juntar = (function (Regras) {
         if (trocar && tudo) {
             // A cópia da capa que já está no aparelho continua servindo
             const mesmaCapa = dele.capa.url && dele.capa.url === meu.capa.url && !dele.capa.imagem;
-            return { jogo: { ...dele, id: meu.id, capa: mesmaCapa ? meu.capa : dele.capa }, trouxe: { ...trouxe, ...contar(dele) } };
+            return { jogo: { ...dele, id: meu.id, dlcDe: meu.dlcDe, capa: mesmaCapa ? meu.capa : dele.capa }, trouxe: { ...trouxe, ...contar(dele) } };
         }
 
         const pares = casar(dele.trofeus, meu.trofeus, [[(trofeu) => trofeu.id], [nomeRevelado]]);

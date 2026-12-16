@@ -57,12 +57,16 @@ const Guia = (function (Regras) {
         return null;
     }
 
-    // O troféu ligado acompanha a tarefa. Ganhar ou perder a platina muda a situação do jogo.
+    /*
+     * O troféu ligado acompanha a tarefa. Ganhar ou perder a platina muda a situação do jogo. Na
+     * DLC, que não tem platina, o que conta é ter todos os troféus.
+     */
     function comTrofeu(jogo, trofeuId, feito) {
         const trofeu = acharTrofeu(jogo, trofeuId);
         if (!trofeu || trofeu.feito === feito) return jogo;
         const novo = { ...jogo, trofeus: jogo.trofeus.map((outro) => (outro === trofeu ? { ...outro, feito } : outro)) };
-        if (trofeu.nivel !== "platina") return novo;
+        const conta = jogo.dlcDe ? !feito || novo.trofeus.every((outro) => outro.feito) : trofeu.nivel === "platina";
+        if (!conta) return novo;
         if (feito) return { ...novo, situacao: "platinado" };
         return novo.situacao === "platinado" ? { ...novo, situacao: "jogando" } : novo;
     }
@@ -126,6 +130,18 @@ const Guia = (function (Regras) {
             return { rotulo: "Tudo feito", texto: "Você terminou este guia", apoio: "Escolha outro jogo ou crie uma nova meta", passo: null };
         }
         return { rotulo: "Guia vazio", texto: "Escreva o primeiro passo", apoio: "Ele aparece aqui quando você criar", passo: null };
+    }
+
+    /*
+     * O mesmo, para a tela inicial: terminado o guia do jogo, segue para o das DLCs. "dono" é o jogo
+     * ou a DLC de onde o passo vem.
+     */
+    function resumoComDlcs(jogo, dlcs) {
+        const doJogo = resumo(jogo);
+        const dlc = doJogo.passo ? null : dlcs.find(proximoPasso);
+        if (!dlc) return { ...doJogo, dono: jogo };
+        const daDlc = resumo(dlc);
+        return { ...daDlc, apoio: `${dlc.nome} · ${daDlc.apoio}`, dono: dlc };
     }
 
     // Cada subtarefa conta 1; tarefa sem subtarefas conta 1; anotação não conta
@@ -396,6 +412,7 @@ const Guia = (function (Regras) {
         concluirPasso,
         temTarefas,
         resumo,
+        resumoComDlcs,
         progressoDaSecao,
         adicionarSecao,
         adicionarItens,

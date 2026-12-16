@@ -14,6 +14,8 @@ const Rotas = (function () {
         NOVO: "novo",
         JOGO: "jogo",
         TROFEUS: "trofeus",
+        DLCS: "dlcs",
+        NOVA_DLC: "nova-dlc",
         EDITAR: "editar"
     });
 
@@ -24,6 +26,8 @@ const Rotas = (function () {
         if (parte === "jogo" && id && resto.length === 0) {
             if (!acao) return { tela: TELA.JOGO, id: decodificar(id) };
             if (acao === "trofeus") return { tela: TELA.TROFEUS, id: decodificar(id) };
+            if (acao === "dlcs") return { tela: TELA.DLCS, id: decodificar(id) };
+            if (acao === "nova-dlc") return { tela: TELA.NOVA_DLC, id: decodificar(id) };
             if (acao === "editar") return { tela: TELA.EDITAR, id: decodificar(id) };
         }
         return { tela: TELA.INICIO };
@@ -43,6 +47,8 @@ const Rotas = (function () {
         if (tela === TELA.NOVO) return "#/novo";
         if (tela === TELA.JOGO) return `#/jogo/${encodeURIComponent(id)}`;
         if (tela === TELA.TROFEUS) return `#/jogo/${encodeURIComponent(id)}/trofeus`;
+        if (tela === TELA.DLCS) return `#/jogo/${encodeURIComponent(id)}/dlcs`;
+        if (tela === TELA.NOVA_DLC) return `#/jogo/${encodeURIComponent(id)}/nova-dlc`;
         if (tela === TELA.EDITAR) return `#/jogo/${encodeURIComponent(id)}/editar`;
         return "#/";
     }

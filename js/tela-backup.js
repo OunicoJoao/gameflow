@@ -31,16 +31,39 @@ const TelaBackup = (function () {
         ].filter(Boolean));
     }
 
-    // O que acontece com um jogo do arquivo (veja Backup.conferir)
-    function descreverImportacao({ meu, mudou, conta, trouxe }, modo) {
+    function somar(contas) {
+        return contas.reduce((total, conta) => Object.fromEntries(Object.keys(total).map((parte) => [parte, total[parte] + conta[parte]])));
+    }
+
+    // Um jogo e as DLCs dele aparecem em uma linha só: junta o que Backup.conferir() disse de cada um
+    function agrupar(conferidos) {
+        const grupos = new Map();
+        conferidos.forEach((item) => grupos.set(item.dono, [...(grupos.get(item.dono) ?? []), item]));
+        return [...grupos.values()].map(([principal, ...dlcs]) => {
+            const todos = [principal, ...dlcs];
+            return {
+                ...principal,
+                itens: todos,
+                mudou: todos.some((item) => item.mudou),
+                conta: somar(todos.map((item) => item.conta)),
+                trouxe: somar(todos.map((item) => item.trouxe)),
+                dlcs: dlcs.filter((item) => item.meu || item.mudou).length,
+                dlcsNovas: dlcs.filter((item) => !item.meu && item.mudou).length
+            };
+        });
+    }
+
+    // O que acontece com um jogo do arquivo
+    function descreverImportacao({ meu, mudou, conta, trouxe, dlcs, dlcsNovas }, modo) {
         if (!meu) {
             if (!mudou) return "Novo · sem nada do que você marcou";
-            return `Novo · ${frase(conta) || "só o cadastro"}`;
+            return ["Novo", frase(conta) || "só o cadastro", dlcs && quantos(dlcs, "DLC", "DLCs")].filter(Boolean).join(" · ");
         }
         if (!mudou) return modo === MODO.ARQUIVO ? "Você já tem · nada muda" : "Você já tem · nada falta";
         const partes = modo === MODO.ARQUIVO
             ? ["Troca o seu", frase(trouxe)]
             : ["Você já tem", frase(trouxe) && `mais ${frase(trouxe)}`, trouxe.completados && `completa ${quantos(trouxe.completados, "item", "itens")}`];
+        if (dlcsNovas) partes.push(quantos(dlcsNovas, "DLC nova", "DLCs novas"));
         if (trouxe.fora) partes.push(`${trouxe.fora} não ${trouxe.fora === 1 ? "cabe" : "cabem"}`);
         return partes.filter(Boolean).join(" · ");
     }
@@ -163,7 +186,8 @@ const TelaBackup = (function () {
     }
 
     /*
-     * obterJogos(), obterPaleta() e obterOrdem(): os jogos do aparelho, as cores criadas e a ordem escolhida
+     * obterJogos(), obterPaleta() e obterOrdem(): os jogos do aparelho (com as DLCs), as cores criadas
+     * e a ordem escolhida
      * aplicar(plano, aviso): grava o plano de uma vez e oferece desfazer; responde se gravou
      */
     function criar({ obterJogos, obterPaleta, obterOrdem, aplicar, avisar, abrirFolha }) {
@@ -173,13 +197,23 @@ const TelaBackup = (function () {
             return Regras.ordenarJogos(jogos, obterOrdem());
         }
 
+        // As listas mostram só os principais; as DLCs vão e vêm junto com o jogo delas
+        function meusPrincipais() {
+            return Regras.principais(obterJogos());
+        }
+
+        function comDlcs(principais) {
+            return principais.flatMap((jogo) => [jogo, ...Regras.dlcsDe(obterJogos(), jogo.id)]);
+        }
+
         // ---------- Exportar ----------
 
         // Sem escolhas, é o backup completo. Responde se o arquivo foi criado.
-        async function exportar({ jogos = obterJogos(), partes = Juntar.TODAS } = {}) {
-            const completo = jogos.length === obterJogos().length;
+        async function exportar({ jogos = meusPrincipais(), partes = Juntar.TODAS } = {}) {
+            const completo = jogos.length === meusPrincipais().length;
             const inteiro = completo && Juntar.saoTodas(partes);
-            const levar = Backup.comConteudo(jogos, partes);
+            const levar = Backup.comConteudo(comDlcs(jogos), partes);
+            const principais = Regras.principais(levar);
             try {
                 const imagens = {};
                 for (const { capa } of levar) {
@@ -187,9 +221,9 @@ const TelaBackup = (function () {
                     if (blob) imagens[capa.imagem] = await Capas.paraTexto(blob);
                 }
                 const conteudo = Backup.montar(levar, imagens, { partes, completo, paleta: obterPaleta(), ordem: obterOrdem() });
-                baixar(JSON.stringify(conteudo), Backup.nomeDoArquivo(new Date(), { jogos: levar, partes, completo }));
-                const quais = levar.length === 1 ? levar[0].nome : quantos(levar.length, "jogo", "jogos");
-                avisar(inteiro ? `Backup de ${quantos(levar.length, "jogo", "jogos")} exportado` : `Arquivo de ${quais} exportado`);
+                baixar(JSON.stringify(conteudo), Backup.nomeDoArquivo(new Date(), { jogos: principais, partes, completo }));
+                const quais = principais.length === 1 ? principais[0].nome : quantos(principais.length, "jogo", "jogos");
+                avisar(inteiro ? `Backup de ${quantos(principais.length, "jogo", "jogos")} exportado` : `Arquivo de ${quais} exportado`);
             } catch (erro) {
                 console.error("GameFlow: não foi possível exportar.", erro);
                 avisar("Não foi possível criar o arquivo.");
@@ -233,7 +267,7 @@ const TelaBackup = (function () {
         // Sem ids, começa com tudo marcado
         function abrirExportar(ids) {
             partesDoExportar.mostrar(Juntar.TODAS);
-            jogosDoExportar.mostrar(naOrdem(obterJogos()), ids);
+            jogosDoExportar.mostrar(naOrdem(meusPrincipais()), ids);
             desenharExportar();
             $("exportar-corpo").scrollTop = 0;
             abrirFolha(folhaExportar);
@@ -242,13 +276,18 @@ const TelaBackup = (function () {
         function desenharExportar() {
             const partes = partesDoExportar.marcadas();
             const tudo = Juntar.saoTodas(partes);
-            const porId = new Map(obterJogos().map((jogo) => [jogo.id, jogo]));
-            jogosDoExportar.atualizar((id) => frase(Backup.contarPartes(porId.get(id), partes))
-                || (tudo ? "Só o cadastro" : "Nada do que você marcou"));
+            const principais = meusPrincipais();
+            const detalhes = new Map(principais.map((jogo) => {
+                const [, ...dlcs] = Backup.comConteudo(comDlcs([jogo]), partes);
+                const conta = somar(comDlcs([jogo]).map((cada) => Backup.contarPartes(cada, partes)));
+                const texto = frase(conta) || (tudo ? "Só o cadastro" : "Nada do que você marcou");
+                return [jogo.id, dlcs.length ? `${texto} · ${quantos(dlcs.length, "DLC", "DLCs")}` : texto];
+            }));
+            jogosDoExportar.atualizar((id) => detalhes.get(id));
 
             const marcados = jogosDoExportar.marcados();
-            const levar = partes.length ? Backup.comConteudo(marcados, partes) : [];
-            const completo = tudo && marcados.length === porId.size;
+            const levar = partes.length ? Backup.comConteudo(comDlcs(marcados), partes) : [];
+            const completo = tudo && marcados.length === principais.length;
             let aviso = "Backup completo: guarda tudo o que está neste aparelho.";
             if (!partes.length) aviso = "Marque pelo menos uma parte.";
             else if (!marcados.length) aviso = "Marque pelo menos um jogo.";
@@ -291,7 +330,7 @@ const TelaBackup = (function () {
             mostrarModos();
             partesDoImportar.mostrar(lido.partes);
             $("importar-campo-partes").hidden = lido.partes.length < 2;
-            jogosDoImportar.mostrar(Regras.ordenarJogos(lido.jogos, lido.ordem));
+            jogosDoImportar.mostrar(Regras.ordenarJogos(Regras.principais(lido.jogos), lido.ordem));
             desenharImportar();
             $("importar-corpo").scrollTop = 0;
             abrirFolha(folhaImportar);
@@ -321,7 +360,7 @@ const TelaBackup = (function () {
 
         function conferir() {
             const destino = outroLugar ? { [outroLugar.id]: outroLugar.destino } : {};
-            return Backup.conferir(obterJogos(), lido, { modo: modoEscolhido(), partes: partesDoImportar.marcadas(), destino });
+            return agrupar(Backup.conferir(obterJogos(), lido, { modo: modoEscolhido(), partes: partesDoImportar.marcadas(), destino }));
         }
 
         function escolhidosDe(conferidos) {
@@ -341,7 +380,7 @@ const TelaBackup = (function () {
 
         function desenharDestino(conferidos) {
             const marcados = jogosDoImportar.marcados();
-            const meus = obterJogos();
+            const meus = meusPrincipais();
             const mostrar = marcados.length === 1 && meus.length > 0 && modoEscolhido() !== MODO.TUDO;
             $("importar-campo-destino").hidden = !mostrar;
             if (!mostrar || destinoDe === marcados[0].id) return;
@@ -372,19 +411,21 @@ const TelaBackup = (function () {
             $("importar-campo-modo").hidden = !podeTrocarTudo && !conferidos.some((item) => item.meu);
             $("importar-escolhas").hidden = trocarTudo;
 
-            const { salvar, excluir, total } = trocarTudo ? Backup.planejarTroca(obterJogos(), lido) : Backup.planejar(obterJogos(), escolhidosDe(conferidos));
-            const apagando = excluir.length;
+            const principais = new Set(meusPrincipais().map((jogo) => jogo.id));
+            const { salvar, excluir, total } = trocarTudo ? Backup.planejarTroca(obterJogos(), lido) : Backup.planejar(obterJogos(), escolhidosDe(conferidos).flatMap((grupo) => grupo.itens));
+            const apagando = excluir.filter((id) => principais.has(id)).length;
             const passou = total > Regras.LIMITES.JOGOS;
-            const nada = salvar.length + apagando === 0;
+            const nada = salvar.length + excluir.length === 0;
 
             let aviso = "";
             if (passou) aviso = `Ficariam ${total} jogos, e o limite é de ${Regras.LIMITES.JOGOS}.`;
             else if (apagando) aviso = `${quantos(apagando, "jogo seu, que não está no arquivo, será apagado", "jogos seus, que não estão no arquivo, serão apagados")}.`;
+            else if (excluir.length) aviso = `${quantos(excluir.length, "DLC sua, que não está no arquivo, será apagada", "DLCs suas, que não estão no arquivo, serão apagadas")}.`;
             else if (!partesDoImportar.marcadas().length) aviso = "Marque pelo menos uma parte.";
             else if (!marcados.length) aviso = "Marque pelo menos um jogo.";
             else if (nada) aviso = "Nada muda com estas escolhas.";
             $("importar-aviso").textContent = aviso;
-            $("importar-aviso").classList.toggle("com-erro", passou || apagando > 0);
+            $("importar-aviso").classList.toggle("com-erro", passou || excluir.length > 0);
 
             const botao = $("importar-confirmar");
             botao.disabled = nada || passou;
@@ -402,8 +443,8 @@ const TelaBackup = (function () {
             const meus = obterJogos();
             const modo = modoEscolhido();
             const escolhidos = escolhidosDe(conferir());
-            const { salvar, excluir } = modo === MODO.TUDO ? Backup.planejarTroca(meus, lido) : Backup.planejar(meus, escolhidos);
-            const inteiro = lido.completo && escolhidos.length === lido.jogos.length && Juntar.saoTodas(partesDoImportar.marcadas());
+            const { salvar, excluir } = modo === MODO.TUDO ? Backup.planejarTroca(meus, lido) : Backup.planejar(meus, escolhidos.flatMap((grupo) => grupo.itens));
+            const inteiro = lido.completo && escolhidos.length === Regras.principais(lido.jogos).length && Juntar.saoTodas(partesDoImportar.marcadas());
             const imagens = [...new Set(salvar.map((jogo) => jogo.capa.imagem))]
                 .filter((id) => id && Object.hasOwn(lido.imagens, id))
                 .map((id) => ({ id, blob: Capas.deTexto(lido.imagens[id]) }));

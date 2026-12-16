@@ -4,7 +4,7 @@
  * O que a pessoa escreve entra na tela só com textContent.
  */
 
-/* global Regras, Rotas, Armazenamento, Capas, Guia, Cores, Elementos, Carrossel, Pwa, SeletorDeCor, TelaBackup, TelaJogos, TelaGuia, TelaTrofeus */
+/* global Regras, Rotas, Armazenamento, Capas, Guia, Cores, Elementos, Carrossel, Pwa, SeletorDeCor, TelaBackup, TelaJogos, TelaGuia, TelaTrofeus, TelaDlcs */
 (function () {
     "use strict";
 
@@ -49,7 +49,13 @@
     }
 
     function ehJogo({ tela }) {
-        return tela === TELA.JOGO || tela === TELA.TROFEUS;
+        return tela === TELA.JOGO || tela === TELA.TROFEUS || tela === TELA.DLCS;
+    }
+
+    // Da DLC para o jogo dela, na aba em que a pessoa estava
+    function voltarAoPai(id) {
+        const visto = caminho.slice(0, -1).map(Rotas.ler).findLast((anterior) => ehJogo(anterior) && anterior.id === id);
+        voltarPara(visto ?? { tela: TELA.JOGO, id });
     }
 
     function registrarCaminho(endereco) {
@@ -69,12 +75,18 @@
             location.replace(Rotas.criar({ tela: TELA.INICIO }));
             // Se já estava nesse endereço, não há outro aviso de mudança
             rota = { tela: TELA.INICIO };
+        } else if (jogo?.dlcDe && (rota.tela === TELA.DLCS || rota.tela === TELA.NOVA_DLC)) {
+            // Uma DLC não tem outras DLCs
+            caminho.pop();
+            rota = { tela: TELA.JOGO, id: jogo.id };
+            location.replace(Rotas.criar(rota));
         }
         registrarCaminho(Rotas.criar(rota));
         const trocouDeAba = ehJogo(rota) && ehJogo(anterior) && rota.id === anterior.id;
 
         if (rota.tela === TELA.NOVO) abrirFormulario(null);
-        if (rota.tela === TELA.EDITAR) abrirFormulario(jogo);
+        if (rota.tela === TELA.EDITAR) abrirFormulario(jogo, jogo.dlcDe && acharJogo(jogo.dlcDe));
+        if (rota.tela === TELA.NOVA_DLC) abrirFormulario(null, jogo);
         if (ehJogo(rota) && !trocouDeAba) {
             telaGuia.entrar(jogo);
             if (anterior.id !== rota.id) telaTrofeus.entrar();
@@ -87,8 +99,10 @@
         document.querySelector("main:not([hidden]) h1")?.focus({ preventScroll: true });
 
         if (ehJogo(rota)) {
-            // Sem aviso nem "desfazer": só muda a ordem na tela inicial
-            mudar(jogo.id, (atual) => ({ ...atual, abertoEm: new Date().toISOString() })).catch(() => {});
+            // Sem aviso nem "desfazer": só muda a ordem na tela inicial. Abrir a DLC conta para o jogo.
+            [jogo.id, jogo.dlcDe].filter(Boolean).forEach((id) => {
+                mudar(id, (atual) => ({ ...atual, abertoEm: new Date().toISOString() })).catch(() => {});
+            });
         }
     }
 
@@ -96,6 +110,10 @@
 
     function acharJogo(id) {
         return jogos.find((jogo) => jogo.id === id) ?? null;
+    }
+
+    function dlcsDe(id) {
+        return Regras.dlcsDe(jogos, id);
     }
 
     const CONFIG_DA_PALETA = "paleta";
@@ -107,7 +125,7 @@
             Armazenamento.lerConfig(CONFIG_DA_PALETA),
             Armazenamento.lerConfig(CONFIG_DA_ORDEM)
         ]);
-        jogos = brutos.map((bruto) => Regras.normalizarJogo(bruto)).filter(Boolean);
+        jogos = Regras.acertarDlcs(brutos.map((bruto) => Regras.normalizarJogo(bruto)).filter(Boolean));
         paleta = Cores.lerPaleta(cores);
         const ordemLida = Regras.lerOrdem(ordemSalva);
         if (JSON.stringify(ordemLida) !== JSON.stringify(ordemEscolhida)) ordem = []; // mudou em outra aba
@@ -194,7 +212,7 @@
             voltarPara({ tela: TELA.INICIO });
             return;
         }
-        if (rota.tela !== TELA.EDITAR) desenhar();
+        if (!ehFormulario(rota)) desenhar();
     }
 
     // ---------- Desenho das telas ----------
@@ -257,7 +275,7 @@
 
     // Os que a pessoa deixou à vista na tela inicial
     function noInicio() {
-        return jogos.filter((jogo) => jogo.visivel);
+        return Regras.principais(jogos).filter((jogo) => jogo.visivel);
     }
 
     function ordenarInicio() {
@@ -288,6 +306,7 @@
         if (ordem.length !== ids.size || !ordem.every((id) => ids.has(id))) ordem = ordenarInicio();
         if (!ids.has(escolhido)) escolhido = Regras.ultimoAberto(noInicio())?.id ?? null;
 
+        $("tela-inicio").classList.toggle("com-dlcs", jogos.some((jogo) => jogo.dlcDe)); // antes das capas: muda o tamanho delas
         const naOrdem = ordem.map(acharJogo);
         const capas = JSON.stringify(naOrdem.map((jogo) => [jogo.id, jogo.nome, jogo.cor, jogo.capa.url || jogo.capa.imagem]));
         if (capas !== capasMostradas) {
@@ -301,8 +320,8 @@
         const jogo = acharJogo(escolhido);
         if (!jogo) return;
         const progresso = Regras.progresso(jogo);
-        const { rotulo, texto, apoio } = Guia.resumo(jogo);
-        const endereco = Rotas.criar({ tela: TELA.JOGO, id: jogo.id });
+        const dlcs = dlcsDe(jogo.id);
+        const { rotulo, texto, apoio, dono } = Guia.resumoComDlcs(jogo, dlcs);
         pintar($("tela-inicio"), jogo.cor);
         $("inicio-fantasma").textContent = jogo.nome;
         ajustarFantasma();
@@ -313,8 +332,9 @@
         $("inicio-rotulo").textContent = rotulo;
         $("inicio-texto").textContent = texto;
         $("inicio-apoio").textContent = apoio;
-        $("inicio-ver").href = endereco;
-        $("inicio-abrir").href = endereco;
+        $("inicio-ver").href = Rotas.criar({ tela: TELA.JOGO, id: dono.id });
+        $("inicio-abrir").href = Rotas.criar({ tela: TELA.JOGO, id: jogo.id });
+        telaDlcs.desenharNoInicio(dlcs);
         $("jogo-anterior").disabled = ordem[0] === jogo.id;
         $("jogo-seguinte").disabled = ordem.at(-1) === jogo.id;
     }
@@ -385,7 +405,8 @@
     // ---------- Todos os jogos ----------
 
     const telaJogos = TelaJogos.criar({
-        obterJogos: () => jogos,
+        obterJogos: () => Regras.principais(jogos),
+        obterDlcs: dlcsDe,
         obterOrdem: () => ordemEscolhida,
         criarCapa,
 
@@ -396,7 +417,7 @@
             try {
                 await naFila(async () => {
                     antes = ordemEscolhida;
-                    const ids = Regras.ordenarJogos(jogos, antes).map((jogo) => jogo.id);
+                    const ids = Regras.ordenarJogos(Regras.principais(jogos), antes).map((jogo) => jogo.id);
                     const nova = mudanca(ids);
                     mudou = nova !== ids;
                     if (mudou) await gravarOrdem(nova);
@@ -436,31 +457,53 @@
 
     // ---------- Jogo ----------
 
+    const ABAS = [["aba-guia", TELA.JOGO, "guia"], ["aba-trofeus", TELA.TROFEUS, "trofeus"], ["aba-dlcs", TELA.DLCS, "dlcs"]];
+    const telaDlcs = TelaDlcs.criar({ criarCapa });
+
     function detalhesDe(jogo) {
-        return `${jogo.plataforma} · ${Regras.nomeDaSituacao(jogo.situacao)}`;
+        const situacao = Regras.nomeDaSituacao(jogo);
+        return jogo.dlcDe ? situacao : `${jogo.plataforma} · ${situacao}`;
+    }
+
+    // Refazer a capa a cada tarefa marcada faria a imagem piscar
+    function trocarCapa(lugar, jogo) {
+        const capa = JSON.stringify([jogo.id, jogo.nome, jogo.cor, jogo.capa]);
+        if (lugar.dataset.capa === capa) return;
+        lugar.dataset.capa = capa;
+        lugar.replaceChildren(criarCapa(jogo));
     }
 
     function desenharJogo(jogo) {
         const progresso = Regras.progresso(jogo);
+        const pai = jogo.dlcDe ? acharJogo(jogo.dlcDe) : null;
         pintar($("tela-jogo"), jogo.cor);
         $("jogo-nome").textContent = jogo.nome;
         $("jogo-detalhes").textContent = detalhesDe(jogo);
         $("jogo-editar").href = Rotas.criar({ tela: TELA.EDITAR, id: jogo.id });
-        // Refazer a capa a cada tarefa marcada faria a imagem piscar
-        const capa = JSON.stringify([jogo.id, jogo.nome, jogo.cor, jogo.capa]);
-        if ($("jogo-capa").dataset.capa !== capa) {
-            $("jogo-capa").dataset.capa = capa;
-            $("jogo-capa").replaceChildren(criarCapa(jogo));
-        }
+        $("jogo-editar").setAttribute("aria-label", pai ? "Editar DLC" : "Editar jogo");
+        trocarCapa($("jogo-capa"), jogo);
+
+        // Na DLC, o caminho de volta mostra de que jogo ela é
+        $("tela-jogo").classList.toggle("eh-dlc", Boolean(pai));
+        $("jogo-voltar").hidden = Boolean(pai);
+        $("jogo-pai").hidden = !pai;
+        $("jogo-dlc").hidden = !pai;
+        $("lateral-dlcs").hidden = Boolean(pai);
+        $("aba-dlcs").hidden = Boolean(pai);
+        if (pai) {
+            $("jogo-pai-nome").textContent = pai.nome;
+            $("jogo-pai").setAttribute("aria-label", `Voltar a ${pai.nome}`);
+            trocarCapa($("jogo-pai-capa"), pai);
+        } else telaDlcs.desenhar(jogo, dlcsDe(jogo.id));
         $("jogo-barra").style.width = `${progresso.porcentagem}%`;
         $("jogo-progresso").textContent = progresso.texto;
         ["folha-item", "folha-trofeu", "folha-colar"].forEach((id) => {
             pintar($(id), jogo.cor);
         });
 
-        // Em telas largas, o guia e os troféus aparecem juntos e as abas somem (css/style.css)
-        $("tela-jogo").dataset.aba = rota.tela === TELA.TROFEUS ? "trofeus" : "guia";
-        [["aba-guia", TELA.JOGO], ["aba-trofeus", TELA.TROFEUS]].forEach(([id, tela]) => {
+        // Em telas largas, tudo aparece junto e as abas somem (css/style.css)
+        $("tela-jogo").dataset.aba = ABAS.find(([, tela]) => tela === rota.tela)[2];
+        ABAS.forEach(([id, tela]) => {
             $(id).href = Rotas.criar({ tela, id: jogo.id });
             if (rota.tela === tela) $(id).setAttribute("aria-current", "page");
             else $(id).removeAttribute("aria-current");
@@ -525,18 +568,17 @@
         avisar,
         abrirFolha,
         verNoGuia(tarefaId) {
-            if (rota.tela === TELA.TROFEUS) {
+            if (rota.tela !== TELA.JOGO) {
                 window.addEventListener("hashchange", () => telaGuia.verTarefa(tarefaId), { once: true });
                 trocarPor({ tela: TELA.JOGO, id: rota.id });
             } else telaGuia.verTarefa(tarefaId);
         }
     });
 
-    ["aba-guia", "aba-trofeus"].forEach((id) => $(id).addEventListener("click", (evento) => {
+    ABAS.forEach(([id, tela]) => $(id).addEventListener("click", (evento) => {
         if (evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
         evento.preventDefault();
-        const destino = { tela: id === "aba-guia" ? TELA.JOGO : TELA.TROFEUS, id: rota.id };
-        if (destino.tela !== rota.tela) trocarPor(destino);
+        if (tela !== rota.tela) trocarPor({ tela, id: rota.id });
     }));
 
     // Volta para a tela de onde o jogo foi aberto
@@ -545,9 +587,22 @@
         voltarPara({ tela: deTodos ? TELA.TODOS : TELA.INICIO });
     });
 
-    // ---------- Formulário ----------
+    $("jogo-pai").addEventListener("click", () => voltarAoPai(acharJogo(rota.id).dlcDe));
 
-    const AJUDA_DA_CAPA = "Sem imagem, o jogo ganha uma capa com o nome.";
+    // ---------- Formulário: do jogo e da DLC ----------
+
+    // O que muda de um para o outro
+    const TEXTOS_DO_FORMULARIO = {
+        jogo: {
+            novo: "Novo jogo", editar: "Editar jogo", salvar: "Salvar jogo", salvo: "Jogo salvo", excluir: "Excluir jogo", excluido: "Jogo excluído", manter: "Manter jogo",
+            nome: "Nome do jogo", exemplo: "Ex.: Bloodborne", capa: "Sem imagem, o jogo ganha uma capa com o nome."
+        },
+        dlc: {
+            novo: "Nova DLC", editar: "Editar DLC", salvar: "Salvar DLC", salvo: "DLC salva", excluir: "Excluir DLC", excluido: "DLC excluída", manter: "Manter DLC",
+            nome: "Nome da DLC", exemplo: "Ex.: The Old Hunters", capa: "Sem imagem, a DLC ganha uma capa com o nome."
+        }
+    };
+    let textos = TEXTOS_DO_FORMULARIO.jogo;
     const form = $("form");
     const campoNome = $("f-nome");
     const campoUrl = $("f-url");
@@ -559,22 +614,34 @@
     let esperaDoEndereco = 0;
 
     criarOpcoes($("f-plataformas"), "plataforma", Regras.PLATAFORMAS.map((nome) => ({ id: nome, nome })));
-    criarOpcoes($("f-situacoes"), "situacao", Regras.SITUACOES);
 
-    function abrirFormulario(jogo) {
+    // pai: o jogo principal, quando é uma DLC. A DLC nova começa com a cor dele.
+    function abrirFormulario(jogo, pai = null) {
+        textos = pai ? TEXTOS_DO_FORMULARIO.dlc : TEXTOS_DO_FORMULARIO.jogo;
+        criarOpcoes($("f-situacoes"), "situacao", Regras.situacoesDe(Boolean(pai)));
         form.reset();
         capaNova = { arquivo: null, guardada: jogo && !jogo.capa.url ? jogo.capa.imagem : null };
         campoNome.value = jogo?.nome ?? "";
         campoUrl.value = jogo?.capa.url ?? "";
-        corEscolhida = jogo?.cor ?? Regras.PADRAO.COR;
+        corEscolhida = (jogo ?? pai)?.cor ?? Regras.PADRAO.COR;
         form.elements.plataforma.value = jogo?.plataforma ?? Regras.PADRAO.PLATAFORMA;
         form.elements.situacao.value = jogo?.situacao ?? Regras.PADRAO.SITUACAO;
 
-        $("form-titulo").textContent = jogo ? "Editar jogo" : "Novo jogo";
-        $("form-salvar").textContent = jogo ? "Salvar alterações" : "Salvar jogo";
+        $("form-titulo").textContent = jogo ? textos.editar : textos.novo;
+        $("form-salvar").textContent = jogo ? "Salvar alterações" : textos.salvar;
+        $("form-excluir").textContent = textos.excluir;
+        $("f-nome-rotulo").textContent = textos.nome;
+        campoNome.placeholder = textos.exemplo;
+        $("f-campo-plataforma").hidden = Boolean(pai); // a mesma do jogo
+        $("form-pai").hidden = !pai;
+        $("form-pai-capa").hidden = !pai;
+        if (pai) {
+            $("form-pai-nome").textContent = pai.nome;
+            trocarCapa($("form-pai-capa"), pai);
+        }
         $("form-salvar").disabled = false;
         $("form-excluir").hidden = !jogo;
-        $("form-levar").hidden = !jogo;
+        $("form-levar").hidden = !jogo || Boolean(pai); // as DLCs vão junto com o jogo
         mostrarErroDoNome("");
         desenharCores();
         atualizarPrevia();
@@ -651,7 +718,7 @@
     }
 
     function ehFormulario({ tela }) {
-        return tela === TELA.NOVO || tela === TELA.EDITAR;
+        return tela === TELA.NOVO || tela === TELA.NOVA_DLC || tela === TELA.EDITAR;
     }
 
     // A cor nova parte da que está escolhida, para ser fácil variar
@@ -724,7 +791,7 @@
 
         const digitado = campoUrl.value.trim();
         if (!temArquivo && !digitado) {
-            mostrarAjudaDaCapa(AJUDA_DA_CAPA);
+            mostrarAjudaDaCapa(textos.capa);
             return;
         }
         const erro = temArquivo ? "" : Regras.validarCadastro({ nome: "-", url: digitado }).url;
@@ -742,7 +809,7 @@
             previa.append(imagem);
             if (!temArquivo) mostrarAjudaDaCapa("Capa pronta.");
         } catch {
-            if (vez === conferencia) mostrarAjudaDaCapa("Não consegui abrir essa imagem. O jogo terá a capa com o nome.", true);
+            if (vez === conferencia) mostrarAjudaDaCapa("Não consegui abrir essa imagem. Vai aparecer a capa com o nome.", true);
         } finally {
             if (local) URL.revokeObjectURL(local);
         }
@@ -795,9 +862,13 @@
     });
 
     function sairDoFormulario() {
+        if (rota.tela === TELA.NOVO) {
+            voltarPara({ tela: TELA.INICIO });
+            return;
+        }
         const anterior = Rotas.ler(caminho.at(-2));
-        if (rota.tela !== TELA.EDITAR) voltarPara({ tela: TELA.INICIO });
-        else voltarPara(ehJogo(anterior) && anterior.id === rota.id ? anterior : { tela: TELA.JOGO, id: rota.id });
+        const padrao = { tela: rota.tela === TELA.NOVA_DLC ? TELA.DLCS : TELA.JOGO, id: rota.id };
+        voltarPara(ehJogo(anterior) && anterior.id === rota.id ? anterior : padrao);
     }
 
     $("form-sair").addEventListener("click", sairDoFormulario);
@@ -819,7 +890,12 @@
             voltarPara({ tela: TELA.INICIO });
             return;
         }
-        if (!editando && jogos.length >= Regras.LIMITES.JOGOS) {
+        const pai = rota.tela === TELA.NOVA_DLC ? acharJogo(rota.id) : null;
+        if (pai && dlcsDe(pai.id).length >= Regras.LIMITES.DLCS) {
+            avisar(`O limite é de ${Regras.LIMITES.DLCS} DLCs em cada jogo.`);
+            return;
+        }
+        if (rota.tela === TELA.NOVO && Regras.principais(jogos).length >= Regras.LIMITES.JOGOS) {
             avisar(`O limite é de ${Regras.LIMITES.JOGOS} jogos.`);
             return;
         }
@@ -832,8 +908,9 @@
             url,
             imagem: imagem?.id ?? capaNova.guardada ?? (mesmaUrl ? antes.capa.imagem : null),
             cor: corEscolhida,
-            plataforma: form.elements.plataforma.value,
-            situacao: form.elements.situacao.value
+            plataforma: pai?.plataforma ?? form.elements.plataforma.value,
+            situacao: form.elements.situacao.value,
+            dlcDe: pai?.id ?? null
         };
         const jogo = antes ? Regras.editarCadastro(antes, dados) : Regras.criarJogo(dados);
 
@@ -846,7 +923,7 @@
             return;
         }
         Armazenamento.proteger();
-        avisar(antes ? "Alterações salvas" : "Jogo salvo", () => (antes ? gravar(antes) : apagar(jogo.id)));
+        avisar(antes ? "Alterações salvas" : textos.salvo, () => (antes ? gravar(antes) : apagar(jogo.id)));
         sairDoFormulario();
         if (url && !jogo.capa.imagem) copiarCapa(jogo.id, url);
     });
@@ -974,10 +1051,17 @@
         if (!history.state?.folha) document.querySelector("dialog.folha[open]")?.close();
     });
 
-    // ---------- Excluir jogo ----------
+    // ---------- Excluir jogo ou DLC ----------
 
     $("form-excluir").addEventListener("click", () => {
-        $("excluir-titulo").textContent = `Excluir ${acharJogo(rota.id)?.nome ?? "jogo"}?`;
+        const jogo = acharJogo(rota.id);
+        if (!jogo) return;
+        const dlcs = dlcsDe(jogo.id).length;
+        const deQuem = jogo.dlcDe ? "desta DLC" : `deste jogo${dlcs ? ` e ${dlcs === 1 ? "da DLC dele" : `das ${dlcs} DLCs dele`}` : ""}`;
+        $("excluir-titulo").textContent = `Excluir ${jogo.nome}?`;
+        $("excluir-texto").textContent = `O guia, os troféus e o progresso ${deQuem} serão apagados deste aparelho.`;
+        $("excluir-nao").textContent = textos.manter;
+        $("excluir-sim").textContent = textos.excluir;
         abrirFolha($("folha-excluir"));
     });
 
@@ -987,14 +1071,16 @@
         const jogo = acharJogo(rota.id);
         await fecharFolha($("folha-excluir"));
         if (!jogo) return;
+        const apagados = [jogo, ...dlcsDe(jogo.id)];
         try {
-            await apagar(jogo.id);
+            await gravarPlano({ salvar: [], excluir: apagados.map(({ id }) => id) });
         } catch (erro) {
             avisarFalha(erro);
             return;
         }
-        avisar("Jogo excluído", () => gravar(jogo));
-        voltarPara({ tela: TELA.INICIO });
+        avisar(textos.excluido, () => gravarPlano({ salvar: apagados }));
+        if (jogo.dlcDe) voltarAoPai(jogo.dlcDe);
+        else voltarPara({ tela: TELA.INICIO });
     });
 
     // ---------- Início do app ----------

@@ -549,6 +549,36 @@ a { color: inherit; }
 .faixa .titulo { font-size: 2.25rem; line-height: .9; text-transform: uppercase; }
 .faixa-textos p { margin-top: 5px; font-size: .9375rem; }
 
+.faixa-textos p { display: flex; align-items: center; gap: 8px; }
+
+/* Na DLC: a etiqueta e o caminho de volta ao jogo dela */
+.marca-dlc { flex: none; padding: 1px 9px; border-radius: 8px; background: var(--destaque); color: var(--sobre-destaque); font-size: .875rem; font-weight: 700; }
+[data-tom="claro"] .marca-dlc { background: var(--sobre-cor); color: #fff; }
+.eh-dlc .faixa-textos { grid-column: 1 / 3; }
+
+.botao-pai {
+    grid-column: 1 / -1;
+    justify-self: start;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    min-height: 46px;
+    padding: 4px 18px 4px 10px;
+    border-radius: 23px;
+    background: var(--veu);
+    font-weight: 700;
+    text-align: left;
+}
+
+.botao-pai .icone { flex: none; width: 20px; height: 20px; }
+#jogo-pai-capa { flex: none; width: 25px; }
+#jogo-pai-capa .capa { padding: 0; border-radius: 5px; }
+#jogo-pai-capa .capa-nome { display: none; }
+#jogo-pai-nome { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.lateral-dlcs { display: none; }
+
 .faixa-capa { position: relative; width: 72px; border-radius: 12px; }
 .faixa-capa .capa { border-radius: 12px; background: var(--veu); box-shadow: 0 8px 16px rgb(0 0 0 / .35); }
 
@@ -889,7 +919,8 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
 
 .abas {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     gap: 4px;
     width: calc(100% - 40px);
     max-width: 760px;
@@ -902,7 +933,7 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
 .abas a { display: grid; place-items: center; min-height: 44px; border-radius: 22px; font-weight: 700; text-decoration: none; }
 .abas a[aria-current] { background: var(--texto); color: var(--sobre-destaque); }
 
-[data-aba="guia"] .trofeus, [data-aba="trofeus"] .guia { display: none; }
+#tela-jogo:not([data-aba="guia"]) .guia, #tela-jogo:not([data-aba="trofeus"]) .trofeus, #tela-jogo:not([data-aba="dlcs"]) .dlcs { display: none; }
 
 .trofeus { width: 100%; max-width: 800px; margin: 0 auto; padding: 18px 20px 32px; }
 .trofeus ul { list-style: none; }
@@ -915,7 +946,7 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
 .nivel-bronze { color: #d98b55; }
 .nivel-null { color: #cdc9d8; }
 
-.niveis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; text-align: center; }
+.niveis { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; text-align: center; }
 .niveis strong, .niveis span { display: block; line-height: 1.2; }
 .niveis span { font-size: .875rem; color: var(--apoio); }
 
@@ -955,6 +986,71 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
 .trofeus-acoes { display: grid; gap: 8px; justify-items: center; margin-top: 18px; }
 .trofeus-acoes .botao { width: 100%; min-height: 50px; font-size: 1rem; }
 
+/* ---------- DLCs (js/tela-dlcs.js) ---------- */
+
+.dlcs { width: 100%; max-width: 800px; margin: 0 auto; padding: 18px 20px 32px; }
+.dlcs h2 { font-size: 1.5rem; line-height: 1.2; }
+.dlcs p { margin: 8px 0 0; max-width: 50ch; color: var(--apoio); }
+#dlcs-vazio { padding: 10px 0 20px; }
+#dlcs-lista { display: grid; gap: 14px; }
+#dlcs-lista:not(:empty) { margin-bottom: 20px; }
+a.nova-secao { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; text-decoration: none; }
+a.nova-secao .icone { width: 20px; height: 20px; }
+
+.cartao-dlc {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 14px;
+    border-radius: 28px;
+    background: var(--cor);
+    color: var(--sobre-cor);
+    text-decoration: none;
+}
+
+.cartao-dlc > .capa { flex: none; width: 108px; border-radius: 16px; background: var(--veu); box-shadow: 0 10px 18px rgb(0 0 0 / .35); }
+.cartao-dlc-textos { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cartao-dlc-textos > * { display: block; }
+.cartao-dlc .titulo { font-size: 2.125rem; line-height: .9; text-transform: uppercase; }
+.cartao-dlc .titulo + span { margin-top: 5px; font-size: .9375rem; }
+.cartao-dlc .cartao-dlc-progresso { display: flex; align-items: center; gap: 10px; margin: 10px 0 8px; font-weight: 700; white-space: nowrap; }
+.cartao-dlc .barra { display: block; background: var(--trilho); }
+.cartao-dlc[data-tom="claro"] .barra div { background: var(--sobre-cor); }
+.cartao-dlc .proximo-rotulo { color: inherit; } /* o destaque nem sempre se lê sobre a cor do jogo */
+.cartao-dlc .cartao-dlc-passo { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; line-height: 1.25; }
+
+/* Na tela inicial: embaixo do jogo. Com mais de duas, rolam para o lado. */
+.inicio-dlcs { display: flex; gap: 8px; margin: 14px -20px 0; padding: 0 20px; overflow-x: auto; scrollbar-width: none; text-align: left; }
+.inicio-dlcs::-webkit-scrollbar { display: none; }
+
+/* Abre espaço para elas. Vale para todos os jogos: a capa não pode mudar de tamanho ao rolar. */
+@media (max-width: 999px) {
+    #tela-inicio.com-dlcs { --capa-altura: clamp(200px, 39dvh, 372px); }
+}
+
+.botao-dlc {
+    flex: 1 0 calc(50% - 4px);
+    max-width: 100%;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 60px;
+    padding: 6px 12px 6px 6px;
+    border-radius: 16px;
+    background: var(--cor);
+    color: var(--sobre-cor);
+    text-decoration: none;
+}
+
+.botao-dlc:nth-child(n + 3), .botao-dlc:has(~ .botao-dlc:nth-child(n + 3)) { flex-basis: 44%; }
+.botao-dlc > .capa { flex: none; width: 36px; padding: 0; border-radius: 8px; background: var(--veu); }
+.botao-dlc .capa-nome, .linha-dlc .capa-nome { display: none; }
+.botao-dlc > span:last-child { min-width: 0; }
+.botao-dlc strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: .9375rem; line-height: 1.15; overflow-wrap: anywhere; }
+.botao-dlc small { display: block; font-size: .875rem; }
+.inicio-dlcs :focus-visible { outline-offset: -3px; }
+
 /* ---------- Cadastro ---------- */
 
 #tela-form { min-height: 100dvh; background: var(--cor); color: var(--sobre-cor); transition: background .3s; }
@@ -970,7 +1066,18 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
 #form .topo { justify-content: flex-start; padding-bottom: 0; }
 #form .titulo { font-size: 2.25rem; }
 
-.previa { width: 162px; justify-self: center; background: var(--veu); box-shadow: 0 14px 24px rgb(0 0 0 / .3); }
+.form-capas { display: flex; align-items: center; justify-content: center; }
+.previa { flex: none; width: 162px; background: var(--veu); box-shadow: 0 14px 24px rgb(0 0 0 / .3); }
+
+/* Na DLC, a capa dela vem sobre a do jogo */
+.form-capas:has(#form-pai:not([hidden])) { justify-content: flex-start; }
+#form-pai-capa { flex: none; width: 96px; }
+#form-pai-capa .capa { border-radius: 14px; }
+#form-pai-capa .capa-nome { display: none; }
+#form-pai-capa:not([hidden]) + .previa { width: 112px; margin-left: -50px; border-radius: 16px; background: var(--fundo); color: #fff; box-shadow: 0 8px 18px rgb(0 0 0 / .4); }
+#form-pai-capa:not([hidden]) + .previa .capa-nome { color: #fff; }
+#form-pai { flex: 1; min-width: 0; margin-left: 16px; font-size: .9375rem; line-height: 1.3; overflow-wrap: anywhere; }
+#form-pai strong { display: block; font-size: 1.1875rem; }
 
 .painel {
     display: grid;
@@ -1328,11 +1435,26 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
     .indice { margin: 0; padding: 20px 0 10px; }
     .com-barra[data-aba]:not([hidden]) ~ .aviso { left: calc(50% - 40px); bottom: 124px; }
 
-    /* As duas partes aparecem juntas, qualquer que seja a aba do endereço */
-    .abas { display: none; }
-    [data-aba="trofeus"] .guia { display: flex; }
+    /* Tudo aparece junto, qualquer que seja a aba do endereço: as DLCs ficam na lateral */
+    .abas, #tela-jogo[data-aba] .dlcs { display: none; }
+    #tela-jogo[data-aba] .guia { display: flex; }
 
-    [data-aba="guia"] .trofeus, .trofeus {
+    .eh-dlc .faixa-textos { grid-column: 1; }
+    .lateral-dlcs { display: grid; gap: 8px; width: 100%; margin-top: 8px; }
+    .lateral-dlcs h2 { font-size: 1rem; }
+    #lateral-lista { display: grid; gap: 8px; }
+    .linha-dlc, .lateral-nova { display: flex; align-items: center; gap: 12px; border-radius: 16px; color: inherit; text-decoration: none; }
+    .linha-dlc { padding: 8px; background: var(--veu); }
+    .linha-dlc:hover { background: var(--veu-forte); }
+    .linha-dlc > .capa { flex: none; width: 42px; padding: 0; border-radius: 8px; }
+    .linha-dlc > span:not(.capa) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .linha-dlc strong, .linha-dlc small { display: block; line-height: 1.25; }
+    .linha-dlc small { font-size: .9375rem; }
+    .linha-dlc .icone { flex: none; width: 18px; height: 18px; }
+    .lateral-nova { min-height: 48px; padding: 0 19px; gap: 21px; font-weight: 600; }
+    .lateral-nova .icone { width: 20px; height: 20px; }
+
+    #tela-jogo[data-aba] .trofeus {
         display: block;
         position: sticky;
         top: 0;
@@ -1354,6 +1476,7 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
 
     .inicio-jogo { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 48px; max-width: 1080px; padding: 0 40px 24px; }
     .inicio-textos { text-align: left; }
+    .inicio-dlcs { margin-inline: 0; padding: 0; }
     .inicio-textos .titulo { font-size: 4.25rem; }
 }
 

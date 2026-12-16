@@ -81,6 +81,7 @@
                     <div class="barra"><div id="inicio-barra"></div></div>
                     <span id="inicio-conta"></span>
                 </div>
+                <div class="inicio-dlcs" id="inicio-dlcs" role="group" aria-label="DLCs" hidden></div>
             </div>
             <div class="inicio-passo">
                 <a class="cartao-passo" id="inicio-ver">
@@ -140,9 +141,10 @@
     <main id="tela-jogo" hidden>
         <header class="faixa">
             <button type="button" class="botao-redondo" id="jogo-voltar" aria-label="Voltar aos jogos"><svg class="icone" aria-hidden="true"><use href="#i-voltar"/></svg></button>
+            <button type="button" class="botao-pai" id="jogo-pai" hidden><svg class="icone" aria-hidden="true"><use href="#i-voltar"/></svg><span id="jogo-pai-capa"></span><span id="jogo-pai-nome"></span></button>
             <div class="faixa-textos">
                 <h1 class="titulo" id="jogo-nome" tabindex="-1"></h1>
-                <p id="jogo-detalhes"></p>
+                <p><span class="marca-dlc" id="jogo-dlc" hidden>DLC</span><span id="jogo-detalhes"></span></p>
             </div>
             <a class="faixa-capa" id="jogo-editar" aria-label="Editar jogo">
                 <span id="jogo-capa"></span>
@@ -152,16 +154,22 @@
                 <div class="barra"><div id="jogo-barra"></div></div>
                 <span id="jogo-progresso"></span>
             </div>
+            <section class="lateral-dlcs" id="lateral-dlcs" aria-label="DLCs">
+                <h2 id="lateral-titulo">DLCs</h2>
+                <div id="lateral-lista"></div>
+                <a class="lateral-nova" id="lateral-nova"><svg class="icone" aria-hidden="true"><use href="#i-mais"/></svg>Adicionar DLC</a>
+            </section>
         </header>
         <nav class="abas" aria-label="Partes do jogo">
             <a id="aba-guia">Guia</a>
             <a id="aba-trofeus">Troféus</a>
+            <a id="aba-dlcs">DLCs</a>
         </nav>
         <div class="guia" id="guia">
             <nav class="indice" id="guia-indice" aria-label="Índice do guia"></nav>
             <div class="guia-vazio" id="guia-vazio" hidden>
                 <h2>Comece pelo primeiro passo</h2>
-                <p>Escreva o que você quer fazer neste jogo. Se já tem uma lista, cole aqui: cada linha vira uma tarefa.</p>
+                <p>Escreva o que você quer fazer. Se já tem uma lista, cole aqui: cada linha vira uma tarefa.</p>
             </div>
             <div id="guia-secoes"></div>
             <div id="guia-fim">
@@ -207,19 +215,31 @@
                 <button type="button" class="botao-discreto" id="trofeus-novo"><svg class="icone" aria-hidden="true"><use href="#i-mais"/></svg>Adicionar um troféu</button>
             </div>
         </section>
+        <section class="dlcs" id="dlcs" aria-label="DLCs">
+            <div id="dlcs-vazio">
+                <h2>Nenhuma DLC ainda</h2>
+                <p>Cada DLC ganha o próprio guia e a própria lista de troféus, sem misturar com os do jogo.</p>
+            </div>
+            <div id="dlcs-lista"></div>
+            <a class="nova-secao" id="dlcs-nova"><svg class="icone" aria-hidden="true"><use href="#i-mais"/></svg>Adicionar DLC</a>
+        </section>
     </main>
 
-    <!-- Cadastro: novo e editar -->
+    <!-- Cadastro: novo e editar, do jogo e da DLC -->
     <main id="tela-form" hidden>
         <form id="form" novalidate>
             <header class="topo">
                 <button type="button" class="botao-redondo" id="form-sair" aria-label="Cancelar"><svg class="icone" aria-hidden="true"><use href="#i-fechar"/></svg></button>
                 <h1 class="titulo" id="form-titulo" tabindex="-1"></h1>
             </header>
-            <div id="form-previa" class="capa previa" aria-hidden="true"><span class="capa-nome"></span></div>
+            <div class="form-capas">
+                <div id="form-pai-capa" class="form-pai-capa" aria-hidden="true" hidden></div>
+                <div id="form-previa" class="capa previa" aria-hidden="true"><span class="capa-nome"></span></div>
+                <p id="form-pai" hidden>Faz parte de <strong id="form-pai-nome"></strong></p>
+            </div>
             <div class="painel">
                 <div class="campo">
-                    <label for="f-nome">Nome do jogo</label>
+                    <label for="f-nome" id="f-nome-rotulo">Nome do jogo</label>
                     <input id="f-nome" name="nome" type="text" autocomplete="off" required aria-describedby="f-nome-erro" placeholder="Ex.: Bloodborne">
                     <p class="erro" id="f-nome-erro" hidden></p>
                 </div>
@@ -244,7 +264,7 @@
                         <button type="button" class="botao-texto botao-perigo-texto" id="cor-remover"></button>
                     </p>
                 </fieldset>
-                <fieldset class="campo opcoes"><legend>Plataforma</legend><div id="f-plataformas"></div></fieldset>
+                <fieldset class="campo opcoes" id="f-campo-plataforma"><legend>Plataforma</legend><div id="f-plataformas"></div></fieldset>
                 <fieldset class="campo opcoes"><legend>Situação</legend><div id="f-situacoes"></div></fieldset>
                 <button type="submit" class="botao botao-claro" id="form-salvar"></button>
                 <button type="button" class="botao-texto" id="form-levar" hidden>Exportar este jogo</button>
@@ -255,7 +275,7 @@
 
     <dialog id="folha-excluir" class="folha" aria-labelledby="excluir-titulo">
         <h2 class="titulo" id="excluir-titulo"></h2>
-        <p>O guia, os troféus e o progresso deste jogo serão apagados deste aparelho.</p>
+        <p id="excluir-texto"></p>
         <div class="folha-botoes">
             <button type="button" class="botao botao-escuro" id="excluir-nao">Manter jogo</button>
             <button type="button" class="botao botao-perigo" id="excluir-sim">Excluir jogo</button>
@@ -452,6 +472,7 @@
     <script src="js/tela-jogos.js"></script>
     <script src="js/tela-guia.js"></script>
     <script src="js/tela-trofeus.js"></script>
+    <script src="js/tela-dlcs.js"></script>
     <script src="js/tela-backup.js"></script>
     <script src="js/app.js"></script>
 </body>
