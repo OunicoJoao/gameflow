@@ -4,7 +4,7 @@
  * O que a pessoa escreve entra na tela só com textContent.
  */
 
-/* global Regras, Rotas, Armazenamento, Capas, Guia, Elementos, Carrossel, TelaGuia, TelaTrofeus */
+/* global Regras, Rotas, Armazenamento, Capas, Guia, Elementos, Carrossel, Pwa, TelaBackup, TelaGuia, TelaTrofeus */
 (function () {
     "use strict";
 
@@ -137,31 +137,33 @@
 
     function avisarFalha(erro) {
         console.error("GameFlow: não foi possível salvar.", erro);
-        avisar("Não foi possível salvar. O espaço do navegador pode estar cheio.");
+        avisar("Não foi possível salvar. Guarde um backup por segurança.", () => telaBackup.exportar(), "Exportar");
     }
 
     // ---------- Aviso e desfazer ----------
 
     let tempoDoAviso = 0;
-    let desfazer = null;
+    let acaoDoAviso = null;
 
-    function avisar(texto, acao = null) {
+    // A ação é quase sempre desfazer. Com fixo, o aviso fica até a pessoa agir ou outro chegar.
+    function avisar(texto, acao = null, rotulo = "Desfazer", { fixo = false } = {}) {
         clearTimeout(tempoDoAviso);
-        desfazer = acao;
+        acaoDoAviso = acao;
         $("aviso-texto").textContent = texto;
-        $("aviso-desfazer").hidden = !acao;
+        $("aviso-acao").textContent = rotulo;
+        $("aviso-acao").hidden = !acao;
         $("aviso").hidden = false;
-        tempoDoAviso = setTimeout(fecharAviso, TEMPO_DO_AVISO);
+        if (!fixo) tempoDoAviso = setTimeout(fecharAviso, TEMPO_DO_AVISO);
     }
 
     function fecharAviso() {
         clearTimeout(tempoDoAviso);
-        desfazer = null;
+        acaoDoAviso = null;
         $("aviso").hidden = true;
     }
 
-    $("aviso-desfazer").addEventListener("click", async () => {
-        const acao = desfazer;
+    $("aviso-acao").addEventListener("click", async () => {
+        const acao = acaoDoAviso;
         fecharAviso();
         try {
             await acao?.();
@@ -622,6 +624,64 @@
         ), imagem).catch(() => {});
     }
 
+    // ---------- Backup ----------
+
+    function gravarPlano(plano) {
+        return naFila(async () => {
+            await Armazenamento.gravarPlano(plano);
+            const salvos = new Map(plano.salvar.map((jogo) => [jogo.id, jogo]));
+            const fora = new Set(plano.excluir);
+            const mantidos = jogos.filter((jogo) => !fora.has(jogo.id)).map((jogo) => salvos.get(jogo.id) ?? jogo);
+            const conhecidos = new Set(mantidos.map((jogo) => jogo.id));
+            jogos = [...mantidos, ...plano.salvar.filter((jogo) => !conhecidos.has(jogo.id))];
+        });
+    }
+
+    function redesenharTudo() {
+        if (rota.tela === TELA.INICIO) entrarNoInicio();
+        aoMudarDados();
+    }
+
+    const telaBackup = TelaBackup.criar({
+        obterJogos: () => jogos,
+        avisar,
+        abrirFolha,
+        async aplicar(plano, aviso) {
+            const antes = jogos;
+            try {
+                await gravarPlano(plano);
+            } catch (erro) {
+                avisarFalha(erro);
+                return false;
+            }
+            Armazenamento.proteger();
+            redesenharTudo();
+            avisar(aviso, async () => {
+                const tinha = new Set(antes.map((jogo) => jogo.id));
+                await gravarPlano({ salvar: antes, excluir: plano.salvar.map((jogo) => jogo.id).filter((id) => !tinha.has(id)) });
+                redesenharTudo();
+            });
+            return true;
+        }
+    });
+
+    // ---------- Aplicativo ----------
+
+    let versaoNova = false;
+
+    function desenharAplicativo() {
+        const modo = Pwa.modoDeInstalar();
+        $("aplicativo").hidden = !modo && !versaoNova;
+        $("app-instalar").hidden = modo !== "botao" || versaoNova;
+        $("app-atualizar").hidden = !versaoNova;
+        if (versaoNova) $("app-texto").textContent = "Há uma versão nova. Seus jogos continuam iguais.";
+        else if (modo === "instrucoes") $("app-texto").textContent = "Para instalar, toque em Compartilhar e depois em Adicionar à Tela de Início. O app instalado começa vazio: leve seus jogos com o backup.";
+        else $("app-texto").textContent = "Instale para abrir pelo ícone, em janela própria.";
+    }
+
+    $("app-instalar").addEventListener("click", Pwa.instalar);
+    $("app-atualizar").addEventListener("click", Pwa.atualizar);
+
     // ---------- Folhas (janelas por cima da tela) ----------
 
     /*
@@ -698,6 +758,15 @@
         });
         window.addEventListener("hashchange", aoNavegar);
         aoNavegar();
+        telaBackup.iniciar();
+        Pwa.iniciar({
+            aoMudarInstalacao: desenharAplicativo,
+            aoHaverVersaoNova() {
+                versaoNova = true;
+                desenharAplicativo();
+                avisar("Há uma versão nova do GameFlow.", Pwa.atualizar, "Atualizar", { fixo: true });
+            }
+        });
     }
 
     $("tentar-de-novo").addEventListener("click", iniciar);

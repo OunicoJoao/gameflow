@@ -88,6 +88,29 @@ const Armazenamento = (function () {
         avisarOutrasAbas();
     }
 
+    // Muitas mudanças de uma vez (importar um backup): ou todas são gravadas, ou nenhuma
+    async function gravarPlano({ salvar, excluir, imagens = [] }) {
+        await operar([JOGOS, IMAGENS], "readwrite", (transacao) => {
+            imagens.forEach((imagem) => transacao.objectStore(IMAGENS).put(imagem));
+            salvar.forEach((jogo) => transacao.objectStore(JOGOS).put(jogo));
+            excluir.forEach((id) => transacao.objectStore(JOGOS).delete(id));
+        });
+        avisarOutrasAbas();
+    }
+
+    // ---------- Configurações ----------
+
+    async function lerConfig(chave) {
+        const registro = await operar(CONFIG, "readonly", (transacao) => transacao.objectStore(CONFIG).get(chave));
+        return registro?.valor ?? null;
+    }
+
+    function salvarConfig(chave, valor) {
+        return operar(CONFIG, "readwrite", (transacao) => {
+            transacao.objectStore(CONFIG).put({ chave, valor });
+        });
+    }
+
     // ---------- Imagens ----------
 
     async function lerImagem(id) {
@@ -123,6 +146,9 @@ const Armazenamento = (function () {
         carregarJogos,
         salvarJogo,
         excluirJogo,
+        gravarPlano,
+        lerConfig,
+        salvarConfig,
         lerImagem,
         limparImagens,
         aoMudarEmOutraAba,

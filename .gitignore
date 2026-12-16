@@ -1,3 +1,13 @@
+# Só vai para o GitHub o que o app precisa para funcionar e ser publicado.
+# O que está aqui continua no computador.
+
+# Documentação interna, testes e ferramentas de desenvolvimento
+/docs/
+/tests/
+/eslint.config.js
+/package.json
+/package-lock.json
+/scripts/servidor.js
 node_modules/
 
 # Backups exportados pelo app: têm dados pessoais

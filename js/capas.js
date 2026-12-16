@@ -66,6 +66,24 @@ const Capas = (function () {
         }
     }
 
+    // ---------- Para o arquivo de backup ----------
+
+    function paraTexto(blob) {
+        return new Promise((resolver, rejeitar) => {
+            const leitor = new FileReader();
+            leitor.onload = () => resolver(leitor.result);
+            leitor.onerror = () => rejeitar(leitor.error);
+            leitor.readAsDataURL(blob);
+        });
+    }
+
+    // Recebe só o que Backup.ler já conferiu: "data:image/...;base64,..."
+    function deTexto(texto) {
+        const [cabecalho, conteudo] = texto.split(",");
+        const bytes = Uint8Array.from(atob(conteudo), (letra) => letra.charCodeAt(0));
+        return new Blob([bytes], { type: cabecalho.slice(5, cabecalho.indexOf(";")) });
+    }
+
     async function enderecoDaGuardada(id) {
         if (!enderecos.has(id)) {
             const blob = await Armazenamento.lerImagem(id);
@@ -85,5 +103,5 @@ const Capas = (function () {
         return capa.url;
     }
 
-    return Object.freeze({ carregar, reduzir, copiar, enderecoDe });
+    return Object.freeze({ carregar, reduzir, copiar, enderecoDe, paraTexto, deTexto });
 })();
