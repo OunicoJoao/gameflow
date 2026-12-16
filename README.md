@@ -88,10 +88,26 @@ Quando houver uma versão nova, aparece um aviso com o botão **Atualizar**. Seu
 
 Seus jogos **não vão para nenhum servidor**. Por isso, limpar os dados do navegador apaga tudo. Guarde uma cópia de vez em quando:
 
-- **Guardar:** em **Todos os jogos → Backup**, toque em **Exportar**. O arquivo leva jogos, guias, troféus, as cores que você criou e as capas guardadas no aparelho
+- **Guardar:** em **Todos os jogos → Backup**, toque em **Exportar** e deixe tudo marcado. O arquivo leva jogos, guias, troféus, as cores que você criou e as capas guardadas no aparelho
 - **Passar para outro aparelho:** envie o arquivo para ele, abra o GameFlow e toque em **Importar**. Você confere o que vai entrar antes de confirmar
 
 Os aparelhos não se atualizam sozinhos: para levar as novidades, exporte e importe de novo.
+
+### Levar só uma parte
+
+Ao **exportar**, marque os jogos e o que levar: **tarefas**, **anotações** ou **troféus**. Dá para mandar a um amigo só a lista de troféus de um jogo, por exemplo. Para um jogo só, há também o botão **Exportar este jogo**, na tela de editar dele.
+
+Ao **importar**, você também marca os jogos e as partes, mesmo que o arquivo tenha mais coisas. Se o jogo já existe, escolha como juntar:
+
+| Opção | O que acontece |
+|---|---|
+| **Só o que falta** | Entram as tarefas, anotações e troféus que você não tem. O que você escreveu e marcou não muda |
+| **Usar o do arquivo** | As partes marcadas são trocadas pelas do arquivo |
+| **Substituir tudo** | O aparelho fica igual ao backup, e os outros jogos são apagados. Só aparece em um backup completo |
+
+O GameFlow reconhece o jogo pelo nome, mesmo que ele tenha sido cadastrado em outro aparelho. Se o nome for diferente, marque só esse jogo e escolha o lugar certo em **Colocar em**.
+
+Os itens que chegam trazem a marca de feito que tinham no arquivo. Importou sem querer? Toque em **Desfazer** no aviso.
 
 Uma capa adicionada pelo endereço é buscada no site de onde ela vem. Quando o site permite, o GameFlow guarda uma cópia no aparelho.
 

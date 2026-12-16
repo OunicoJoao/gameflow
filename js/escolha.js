@@ -27,10 +27,11 @@ const Escolha = (function () {
      * lugar: elemento vazio onde a lista entra
      * rotulo: elemento com o nome do campo, para o leitor de tela
      * filtros: [{ id, nome, passa(opcao) }]; o primeiro é o inicial e deve deixar passar tudo
+     * aoMudar(id): a pessoa escolheu outra opção
      * Cada opção é { id, nome, detalhe?, icone?: { id, classe, rotulo }, fixa? }. As fixas
      * aparecem em qualquer filtro.
      */
-    function criar(lugar, { rotulo, dicaDaBusca = "Buscar", filtros = [] }) {
+    function criar(lugar, { rotulo, dicaDaBusca = "Buscar", filtros = [], aoMudar = () => {} }) {
         const prefixo = `escolha-${++quantas}`;
         let opcoes = [];
         let visiveis = [];
@@ -169,10 +170,12 @@ const Escolha = (function () {
         function escolher(indice) {
             const opcao = visiveis[indice];
             if (!opcao) return;
+            const mudou = valor !== opcao.id;
             valor = opcao.id;
             desenharBotao();
             painel.hidePopover();
             botao.focus();
+            if (mudou) aoMudar(valor);
         }
 
         painel.addEventListener("beforetoggle", (evento) => {

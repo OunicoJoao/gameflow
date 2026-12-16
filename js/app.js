@@ -574,6 +574,7 @@
         $("form-salvar").textContent = jogo ? "Salvar alterações" : "Salvar jogo";
         $("form-salvar").disabled = false;
         $("form-excluir").hidden = !jogo;
+        $("form-levar").hidden = !jogo;
         mostrarErroDoNome("");
         desenharCores();
         atualizarPrevia();
@@ -913,6 +914,8 @@
             return true;
         }
     });
+
+    $("form-levar").addEventListener("click", () => telaBackup.abrirExportar([rota.id]));
 
     // ---------- Aplicativo ----------
 

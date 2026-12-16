@@ -1,29 +1,30 @@
 /*
  * backup.js
- * Arquivo de backup (docs/SPEC.md, seção 6.5): montar, conferir e juntar com os jogos do aparelho.
+ * Arquivo de backup (docs/SPEC.md, seção 6.5): montar, ler e planejar o que muda no aparelho.
+ * Pode levar tudo ou só alguns jogos e partes. Como dois jogos se juntam está em juntar.js.
  * Funções puras: não gravam nada. Quem usa confere primeiro e só depois grava o plano.
  */
 
 /* exported Backup */
-const Backup = (function (Regras, Cores) {
+const Backup = (function (Regras, Cores, Juntar) {
     "use strict";
 
     const APP = "gameflow";
-    const VERSAO = 2; // 2: cores criadas pela pessoa
+    const VERSAO = 3; // 2: cores criadas pela pessoa; 3: só alguns jogos ou partes
     const DIA = 24 * 60 * 60 * 1000;
     const DIAS_SEM_BACKUP = 30;
     const DIAS_ENTRE_LEMBRETES = 7;
 
+    // O que fazer nos jogos que já existem no aparelho
     const MODO = Object.freeze({
-        MANTER: "manter",   // entram os novos; nos diferentes, ficam os meus
-        ARQUIVO: "arquivo", // entram os novos; nos diferentes, valem os do arquivo
-        TUDO: "tudo"        // fica só o que está no arquivo
+        ...Juntar.MODO,
+        TUDO: "tudo" // fica só o que está no arquivo; só para um backup completo
     });
 
     const ERRO = Object.freeze({
-        INVALIDO: "Este arquivo não é um backup do GameFlow.",
-        VERSAO: "Este backup é de uma versão mais nova do GameFlow. Atualize o app e tente de novo.",
-        VAZIO: "Este backup não tem nenhum jogo."
+        INVALIDO: "Este arquivo não é do GameFlow.",
+        VERSAO: "Este arquivo é de uma versão mais nova do GameFlow. Atualize o app e tente de novo.",
+        VAZIO: "Este arquivo não tem nenhum jogo."
     });
 
     const IMAGEM = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -35,31 +36,58 @@ const Backup = (function (Regras, Cores) {
 
     // ---------- Exportar ----------
 
-    // imagens: { id: "data:image/..." }. Só vão as que algum jogo usa.
-    function montar(jogos, imagens, { paleta = [], ordem = null, agora = new Date() } = {}) {
-        const usadas = new Set(jogos.map((jogo) => jogo.capa.imagem).filter(Boolean));
+    /*
+     * imagens: { id: "data:image/..." }. Só vão as que algum jogo usa.
+     * completo: com todos os jogos. Um arquivo parcial não leva a ordem e leva só as cores em uso;
+     * um jogo que não tem nada das partes pedidas fica de fora.
+     */
+    function montar(jogos, imagens, { partes = Juntar.TODAS, completo = true, paleta = [], ordem = null, agora = new Date() } = {}) {
+        const inteiro = completo && Juntar.saoTodas(partes);
+        const levar = comConteudo(jogos, partes).map((jogo) => Juntar.filtrar(jogo, partes));
+        const usadas = new Set(levar.map((jogo) => jogo.capa.imagem).filter(Boolean));
         return {
             app: APP,
             versao: VERSAO,
             exportadoEm: agora.toISOString(),
-            paleta,
-            ordem,
-            jogos,
+            completo: inteiro,
+            partes: Juntar.TODAS.filter((parte) => partes.includes(parte)),
+            paleta: inteiro ? paleta : coresEmUso(paleta, levar),
+            ordem: inteiro ? ordem : null,
+            jogos: levar,
             imagens: Object.fromEntries(Object.entries(imagens).filter(([id]) => usadas.has(id)))
         };
     }
 
-    // Com a data do aparelho, e não a de Londres
-    function nomeDoArquivo(agora = new Date()) {
+    // Com todas as partes, vai até um jogo que só tem o cadastro
+    function comConteudo(jogos, partes) {
+        return Juntar.saoTodas(partes) ? jogos : jogos.filter((jogo) => Juntar.temAlgo(contarPartes(jogo, partes)));
+    }
+
+    function contarPartes(jogo, partes) {
+        const contas = Juntar.contar(jogo);
+        return Object.fromEntries(Juntar.TODAS.map((parte) => [parte, partes.includes(parte) ? contas[parte] : 0]));
+    }
+
+    function coresEmUso(paleta, jogos) {
+        const usadas = new Set(jogos.map((jogo) => Cores.idDe(jogo.cor)));
+        return paleta.filter((cor) => usadas.has(cor.id));
+    }
+
+    // Com a data do aparelho, e não a de Londres. Um arquivo parcial diz no nome o que leva.
+    function nomeDoArquivo(agora = new Date(), { jogos = [], partes = Juntar.TODAS, completo = true } = {}) {
         const doisDigitos = (n) => String(n).padStart(2, "0");
-        return `gameflow-${agora.getFullYear()}-${doisDigitos(agora.getMonth() + 1)}-${doisDigitos(agora.getDate())}.json`;
+        const emNome = (texto) => Regras.semAcento(texto).replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-|-$/g, "");
+        const quais = [];
+        if (!completo) quais.push(jogos.length === 1 ? emNome(jogos[0].nome) || "jogo" : `${jogos.length}-jogos`);
+        if (!Juntar.saoTodas(partes)) quais.push(...Juntar.TODAS.filter((parte) => partes.includes(parte)));
+        return ["gameflow", ...quais, agora.getFullYear(), doisDigitos(agora.getMonth() + 1), doisDigitos(agora.getDate())].join("-") + ".json";
     }
 
     // ---------- Ler ----------
 
     /*
-     * Devolve { erro } ou { jogos, imagens, paleta, ordem, recusados }. "recusados" é quantos itens do arquivo
-     * não puderam ser lidos como jogos.
+     * Devolve { erro } ou { jogos, imagens, paleta, ordem, partes, completo, recusados }. "recusados" é
+     * quantos itens do arquivo não puderam ser lidos como jogos.
      */
     function ler(texto) {
         let dados;
@@ -83,10 +111,23 @@ const Backup = (function (Regras, Cores) {
             : jogo));
 
         if (!jogos.length) return { erro: dados.jogos.length ? ERRO.INVALIDO : ERRO.VAZIO };
-        return { jogos, imagens, paleta: Cores.lerPaleta(dados.paleta), ordem: Regras.lerOrdem(dados.ordem), recusados: dados.jogos.length - jogos.length };
+
+        // Os arquivos de antes da versão 3 levam sempre tudo
+        const antigo = dados.versao < 3;
+        const partes = Juntar.TODAS.filter((parte) => antigo || (Array.isArray(dados.partes) && dados.partes.includes(parte)));
+        if (!partes.length) return { erro: ERRO.INVALIDO };
+        return {
+            jogos: jogos.map((jogo) => Juntar.filtrar(jogo, partes)),
+            imagens,
+            paleta: Cores.lerPaleta(dados.paleta),
+            ordem: Regras.lerOrdem(dados.ordem),
+            partes,
+            completo: antigo || (dados.completo === true && Juntar.saoTodas(partes)),
+            recusados: dados.jogos.length - jogos.length
+        };
     }
 
-    // ---------- Comparar e planejar ----------
+    // ---------- Planejar ----------
 
     /*
      * O que a pessoa vê: as datas e a cópia da capa no aparelho não contam como diferença.
@@ -97,24 +138,72 @@ const Backup = (function (Regras, Cores) {
         return JSON.stringify([nome, capa.url || capa.imagem, cor, plataforma, situacao, visivel, secoes, trofeus]);
     }
 
-    // { novos, iguais, diferentes, soMeus }: listas com os jogos do arquivo, e os que só existem aqui
-    function comparar(meus, doArquivo) {
-        const porId = new Map(meus.map((jogo) => [jogo.id, jogo]));
+    // Os jogos que só existem aqui: são os que "Substituir tudo" apaga
+    function soMeus(meus, doArquivo) {
         const noArquivo = new Set(doArquivo.map((jogo) => jogo.id));
+        return meus.filter((jogo) => !noArquivo.has(jogo.id));
+    }
+
+    /*
+     * O que acontece com cada jogo do arquivo: { jogo, meu, resultado, mudou, conta, trouxe }.
+     * "meu" é o jogo do aparelho que o recebe, ou null se ele entra como novo. "conta" é o que ele
+     * tem no arquivo, só das partes pedidas.
+     * destino: { id do jogo no arquivo: id do meu jogo, ou "" para entrar como novo }, quando a
+     * pessoa escolhe outro lugar.
+     */
+    function conferir(meus, { jogos, partes: noArquivo }, { modo = MODO.FALTA, partes = noArquivo, destino = {}, agora } = {}) {
+        const trazer = noArquivo.filter((parte) => partes.includes(parte));
+        const ids = new Set(meus.map((jogo) => jogo.id));
+        const pares = Juntar.casarJogos(meus, jogos);
+        return jogos.map((jogo) => {
+            const meu = Object.hasOwn(destino, jogo.id)
+                ? meus.find((outro) => outro.id === destino[jogo.id]) ?? null
+                : pares.get(jogo) ?? null;
+            const conta = contarPartes(jogo, trazer);
+            // Sem nada para trazer, um jogo novo seria só um nome
+            const temOQueTrazer = Juntar.saoTodas(trazer) || Juntar.temAlgo(conta);
+            if (!meu) {
+                const parcial = Juntar.filtrar(jogo, trazer);
+                const resultado = ids.has(jogo.id) ? { ...parcial, id: Regras.novoId("j") } : parcial;
+                return { jogo, meu, resultado, mudou: temOQueTrazer, conta, trouxe: { ...conta, completados: 0, fora: 0 } };
+            }
+            const { jogo: resultado, trouxe } = temOQueTrazer
+                ? Juntar.juntar(meu, jogo, { modo, partes: trazer, ...(agora && { agora }) })
+                : { jogo: meu, trouxe: { ...conta, completados: 0, fora: 0 } };
+            return { jogo, meu, resultado, mudou: resultado !== meu && conteudo(resultado) !== conteudo(meu), conta, trouxe };
+        });
+    }
+
+    /*
+     * { salvar: jogos, excluir: ids, total: quantos jogos ficam no aparelho }
+     * conferidos: o que conferir() devolveu, só com os jogos que a pessoa quer.
+     */
+    function planejar(meus, conferidos) {
+        const mudam = conferidos.filter((item) => item.mudou);
         return {
-            novos: doArquivo.filter((jogo) => !porId.has(jogo.id)),
-            iguais: doArquivo.filter((jogo) => porId.has(jogo.id) && conteudo(porId.get(jogo.id)) === conteudo(jogo)),
-            diferentes: doArquivo.filter((jogo) => porId.has(jogo.id) && conteudo(porId.get(jogo.id)) !== conteudo(jogo)),
-            soMeus: meus.filter((jogo) => !noArquivo.has(jogo.id))
+            salvar: mudam.map((item) => item.resultado),
+            excluir: [],
+            total: meus.length + mudam.filter((item) => !item.meu).length
         };
     }
 
-    // { salvar: jogos, excluir: ids, total: quantos jogos ficam no aparelho }
-    function planejar(meus, doArquivo, modo) {
-        const { novos, diferentes, soMeus } = comparar(meus, doArquivo);
-        const salvar = modo === MODO.MANTER ? novos : [...novos, ...diferentes];
-        const excluir = modo === MODO.TUDO ? soMeus.map((jogo) => jogo.id) : [];
-        return { salvar, excluir, total: meus.length + novos.length - excluir.length };
+    // O aparelho fica igual ao backup: aqui só vale o mesmo jogo, e não um de mesmo nome
+    function planejarTroca(meus, { jogos }) {
+        const porId = new Map(meus.map((jogo) => [jogo.id, jogo]));
+        return {
+            salvar: jogos.filter((jogo) => !porId.has(jogo.id) || conteudo(porId.get(jogo.id)) !== conteudo(jogo)),
+            excluir: soMeus(meus, jogos).map((jogo) => jogo.id),
+            total: jogos.length
+        };
+    }
+
+    /*
+     * As cores criadas depois de importar. De um backup completo importado inteiro, vêm todas;
+     * senão, só as dos jogos que entraram.
+     */
+    function paletaDepois(minha, lido, { modo, salvar, inteiro }) {
+        if (modo === MODO.TUDO) return lido.paleta;
+        return Cores.juntarPaletas(minha, inteiro ? lido.paleta : coresEmUso(lido.paleta, salvar));
     }
 
     /*
@@ -135,11 +224,27 @@ const Backup = (function (Regras, Cores) {
         return semBackup && (!lembradoEm || agora.getTime() - Date.parse(lembradoEm) >= DIAS_ENTRE_LEMBRETES * DIA);
     }
 
-    return Object.freeze({ MODO, ERRO, montar, nomeDoArquivo, ler, comparar, planejar, ordemDepois, precisaLembrar });
+    return Object.freeze({
+        MODO,
+        ERRO,
+        montar,
+        comConteudo,
+        contarPartes,
+        nomeDoArquivo,
+        ler,
+        soMeus,
+        conferir,
+        planejar,
+        planejarTroca,
+        paletaDepois,
+        ordemDepois,
+        precisaLembrar
+    });
 })(
     /* eslint-disable no-undef -- require: só nos testes */
     typeof Regras === "undefined" ? require("./regras.js") : Regras,
-    typeof Cores === "undefined" ? require("./cores.js") : Cores
+    typeof Cores === "undefined" ? require("./cores.js") : Cores,
+    typeof Juntar === "undefined" ? require("./juntar.js") : Juntar
     /* eslint-enable no-undef */
 );
 

@@ -56,7 +56,7 @@
             <h1 class="titulo" tabindex="-1">Qual jogo vem primeiro?</h1>
             <p>Adicione um jogo, escreva seu guia e saiba sempre o próximo passo. Tudo fica só neste aparelho.</p>
             <a class="botao botao-claro" href="#/novo">Adicionar jogo</a>
-            <button type="button" class="botao-texto" id="vazio-importar">Importar backup</button>
+            <button type="button" class="botao-texto" id="vazio-importar">Importar um arquivo</button>
         </div>
     </main>
 
@@ -120,7 +120,7 @@
         <ul id="grade" class="grade" aria-label="Meus jogos"></ul>
         <section class="cartao" aria-labelledby="backup-titulo">
             <h2 id="backup-titulo">Backup</h2>
-            <p>Seus jogos ficam só neste aparelho. Exporte para guardar uma cópia ou levar para outro. <span id="backup-ultimo"></span></p>
+            <p>Seus jogos ficam só neste aparelho. Exporte tudo para guardar uma cópia, ou só um jogo ou os troféus dele. <span id="backup-ultimo"></span></p>
             <div class="cartao-botoes">
                 <button type="button" class="botao botao-claro botao-menor" id="backup-exportar">Exportar</button>
                 <button type="button" class="botao botao-escuro botao-menor" id="backup-importar">Importar</button>
@@ -247,6 +247,7 @@
                 <fieldset class="campo opcoes"><legend>Plataforma</legend><div id="f-plataformas"></div></fieldset>
                 <fieldset class="campo opcoes"><legend>Situação</legend><div id="f-situacoes"></div></fieldset>
                 <button type="submit" class="botao botao-claro" id="form-salvar"></button>
+                <button type="button" class="botao-texto" id="form-levar" hidden>Exportar este jogo</button>
                 <button type="button" class="botao-texto botao-perigo-texto" id="form-excluir" hidden>Excluir jogo</button>
             </div>
         </form>
@@ -383,14 +384,44 @@
         </form>
     </dialog>
 
-    <!-- Importar um backup -->
+    <!-- Exportar: tudo, ou só alguns jogos e partes -->
+    <dialog id="folha-exportar" class="folha folha-colar" aria-labelledby="exportar-titulo">
+        <form id="form-exportar" novalidate>
+            <div class="colar-corpo" id="exportar-corpo">
+                <h2 class="titulo" id="exportar-titulo">Exportar</h2>
+                <fieldset class="campo opcoes"><legend>O que levar</legend><div id="exportar-partes"></div></fieldset>
+                <div class="lista-jogos" id="exportar-jogos"></div>
+            </div>
+            <p class="folha-aviso" id="exportar-aviso" role="status"></p>
+            <div class="folha-botoes">
+                <button type="button" class="botao botao-escuro" id="exportar-cancelar">Cancelar</button>
+                <button type="submit" class="botao botao-claro" id="exportar-confirmar">Exportar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- Importar um arquivo do app -->
     <input id="importar-arquivo" type="file" accept=".json,application/json" hidden>
-    <dialog id="folha-importar" class="folha folha-alta" aria-labelledby="importar-titulo">
+    <dialog id="folha-importar" class="folha folha-colar" aria-labelledby="importar-titulo">
         <form id="form-importar" novalidate>
-            <h2 class="titulo" id="importar-titulo">Importar backup</h2>
-            <ul class="importar-resumo" id="importar-resumo" aria-label="Jogos no arquivo"></ul>
-            <fieldset class="campo opcoes" id="importar-escolha"><legend id="importar-legenda"></legend><div id="importar-modos"></div></fieldset>
-            <p class="ajuda" id="importar-aviso" role="status"></p>
+            <div class="colar-corpo" id="importar-corpo">
+                <h2 class="titulo" id="importar-titulo">Importar</h2>
+                <p class="ajuda" id="importar-recusados"></p>
+                <fieldset class="campo opcoes" id="importar-campo-modo">
+                    <legend>Como juntar com os seus jogos</legend>
+                    <div id="importar-modos"></div>
+                    <p class="ajuda" id="importar-ajuda" role="status"></p>
+                </fieldset>
+                <div id="importar-escolhas">
+                    <fieldset class="campo opcoes" id="importar-campo-partes"><legend>O que trazer</legend><div id="importar-partes"></div></fieldset>
+                    <div class="lista-jogos" id="importar-jogos"></div>
+                </div>
+            </div>
+            <div class="campo importar-destino" id="importar-campo-destino">
+                <span class="campo-titulo" id="importar-destino-rotulo">Colocar em</span>
+                <div id="importar-destino"></div>
+            </div>
+            <p class="folha-aviso" id="importar-aviso" role="status"></p>
             <div class="folha-botoes">
                 <button type="button" class="botao botao-escuro" id="importar-cancelar">Cancelar</button>
                 <button type="submit" class="botao botao-claro" id="importar-confirmar">Importar</button>
@@ -413,6 +444,7 @@
     <script src="js/capas.js"></script>
     <script src="js/guia.js"></script>
     <script src="js/trofeus.js"></script>
+    <script src="js/juntar.js"></script>
     <script src="js/backup.js"></script>
     <script src="js/pwa.js"></script>
     <script src="js/arrastar.js"></script>

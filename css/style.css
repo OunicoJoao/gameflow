@@ -501,14 +501,31 @@ a { color: inherit; }
 .cartao-botoes { display: flex; gap: 8px; }
 .cartao-botoes .botao { min-width: 130px; padding: 4px 22px; }
 
-/* Importar */
-.importar-resumo { list-style: none; }
-.importar-resumo li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid #37333f; }
-.importar-resumo li:first-child { border: 0; }
-.importar-resumo span { min-width: 0; overflow-wrap: anywhere; }
-.importar-resumo strong, .importar-resumo small { display: block; }
-.importar-resumo small { font-size: .9375rem; color: var(--apoio); }
-.importar-resumo b { font-size: 1.25rem; }
+/* Exportar e importar (js/tela-backup.js) */
+.lista-jogos { margin-top: 20px; }
+.lista-jogos-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.lista-jogos h3 { font-size: 1rem; }
+.lista-jogos .busca { margin: 4px 0 8px; background: var(--fundo); }
+.folha .lista-jogos-nenhum { margin: 12px 0; }
+
+.linha-marcar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 6px 0;
+    border-top: 1px solid #37333f;
+    text-align: left;
+}
+
+.linha-marcar[aria-checked="false"] strong { color: #a19daf; }
+.folha .opcoes .ajuda { margin-top: 10px; }
+.folha .folha-aviso { margin: 0; padding: 12px 20px 0; border-top: 1px solid #37333f; font-size: .9375rem; }
+.folha .folha-aviso:empty { display: none; }
+.campo.importar-destino { padding: 10px 20px 0; border-top: 1px solid #37333f; }
+.importar-destino:not([hidden]) + .folha-aviso { border: 0; }
+.folha .folha-aviso.com-erro { color: var(--perigo-texto); }
 .folha .ajuda { margin: 0; }
 .folha .ajuda:empty { display: none; }
 .folha .ajuda.com-erro { color: var(--perigo-texto); }

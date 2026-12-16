@@ -296,6 +296,7 @@ const Regras = (function (Cores) {
         colocarNaOrdem,
         moverNaOrdem,
         buscarJogos,
+        semAcento,
         ultimoAberto
     });
 })(typeof Cores === "undefined" ? require("./cores.js") : Cores); // eslint-disable-line no-undef -- require: só nos testes
