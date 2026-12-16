@@ -13,6 +13,7 @@ const Rotas = (function () {
         TODOS: "todos",
         NOVO: "novo",
         JOGO: "jogo",
+        TROFEUS: "trofeus",
         EDITAR: "editar"
     });
 
@@ -22,6 +23,7 @@ const Rotas = (function () {
         if (parte === "novo" && !id) return { tela: TELA.NOVO };
         if (parte === "jogo" && id && resto.length === 0) {
             if (!acao) return { tela: TELA.JOGO, id: decodificar(id) };
+            if (acao === "trofeus") return { tela: TELA.TROFEUS, id: decodificar(id) };
             if (acao === "editar") return { tela: TELA.EDITAR, id: decodificar(id) };
         }
         return { tela: TELA.INICIO };
@@ -40,6 +42,7 @@ const Rotas = (function () {
         if (tela === TELA.TODOS) return "#/todos";
         if (tela === TELA.NOVO) return "#/novo";
         if (tela === TELA.JOGO) return `#/jogo/${encodeURIComponent(id)}`;
+        if (tela === TELA.TROFEUS) return `#/jogo/${encodeURIComponent(id)}/trofeus`;
         if (tela === TELA.EDITAR) return `#/jogo/${encodeURIComponent(id)}/editar`;
         return "#/";
     }

@@ -4,11 +4,12 @@
  * O que a pessoa escreve entra na tela só com textContent.
  */
 
-/* global Regras, Rotas, Armazenamento, Capas, Guia, Carrossel, TelaGuia */
+/* global Regras, Rotas, Armazenamento, Capas, Guia, Elementos, Carrossel, TelaGuia, TelaTrofeus */
 (function () {
     "use strict";
 
     const { TELA } = Rotas;
+    const { criar, criarOpcoes } = Elementos;
     const TEMPO_DO_AVISO = 10000;
     const ESPERA_DO_ENDERECO = 400;
     const NOME_LONGO = 18;
@@ -39,6 +40,16 @@
         }
     }
 
+    // Troca de endereço sem acrescentar um passo: as abas do jogo são a mesma parada do histórico
+    function trocarPor(destino) {
+        caminho.pop();
+        location.replace(Rotas.criar(destino));
+    }
+
+    function ehJogo({ tela }) {
+        return tela === TELA.JOGO || tela === TELA.TROFEUS;
+    }
+
     function registrarCaminho(endereco) {
         if (alvo !== null) caminho.length = alvo + 1;
         else if (caminho.at(-2) === endereco) caminho.pop();
@@ -47,7 +58,8 @@
     }
 
     function aoNavegar() {
-        const { tela: telaAnterior } = rota;
+        const anterior = rota;
+        const { tela: telaAnterior } = anterior;
         rota = Rotas.ler(location.hash);
         const jogo = rota.id ? acharJogo(rota.id) : null;
         if (rota.id && !jogo) {
@@ -57,17 +69,22 @@
             rota = { tela: TELA.INICIO };
         }
         registrarCaminho(Rotas.criar(rota));
+        const trocouDeAba = ehJogo(rota) && ehJogo(anterior) && rota.id === anterior.id;
 
         if (rota.tela === TELA.NOVO) abrirFormulario(null);
         if (rota.tela === TELA.EDITAR) abrirFormulario(jogo);
-        if (rota.tela === TELA.JOGO) telaGuia.entrar(jogo);
+        if (ehJogo(rota) && !trocouDeAba) {
+            telaGuia.entrar(jogo);
+            if (anterior.id !== rota.id) telaTrofeus.entrar();
+        }
         if (rota.tela === TELA.INICIO) entrarNoInicio(telaAnterior);
         if (rota.tela === TELA.TODOS && telaAnterior === TELA.INICIO) $("busca").value = "";
         desenhar();
+        if (trocouDeAba) return;
         window.scrollTo(0, 0);
         document.querySelector("main:not([hidden]) h1")?.focus({ preventScroll: true });
 
-        if (rota.tela === TELA.JOGO) {
+        if (ehJogo(rota)) {
             // Sem aviso nem "desfazer": só muda a ordem na tela inicial
             mudar(jogo.id, (atual) => ({ ...atual, abertoEm: new Date().toISOString() })).catch(() => {});
         }
@@ -165,13 +182,6 @@
     }
 
     // ---------- Desenho das telas ----------
-
-    function criar(nome, classe, conteudo) {
-        const elemento = document.createElement(nome);
-        if (classe) elemento.className = classe;
-        if (conteudo !== undefined) elemento.textContent = conteudo;
-        return elemento;
-    }
 
     function escreverNome(elemento, nome) {
         elemento.textContent = nome;
@@ -330,8 +340,19 @@
         }
         $("jogo-barra").style.width = `${progresso.porcentagem}%`;
         $("jogo-progresso").textContent = progresso.texto;
-        $("folha-item").dataset.cor = jogo.cor;
+        ["folha-item", "folha-trofeu", "folha-colar"].forEach((id) => {
+            $(id).dataset.cor = jogo.cor;
+        });
+
+        // Em telas largas, o guia e os troféus aparecem juntos e as abas somem (css/style.css)
+        $("tela-jogo").dataset.aba = rota.tela === TELA.TROFEUS ? "trofeus" : "guia";
+        [["aba-guia", TELA.JOGO], ["aba-trofeus", TELA.TROFEUS]].forEach(([id, tela]) => {
+            $(id).href = Rotas.criar({ tela, id: jogo.id });
+            if (rota.tela === tela) $(id).setAttribute("aria-current", "page");
+            else $(id).removeAttribute("aria-current");
+        });
         telaGuia.desenhar(jogo);
+        telaTrofeus.desenhar(jogo);
     }
 
     function desenhar() {
@@ -342,21 +363,21 @@
         $("tela-vazia").hidden = !vazio;
         $("tela-inicio").hidden = rota.tela !== TELA.INICIO || vazio;
         $("tela-todos").hidden = rota.tela !== TELA.TODOS || vazio;
-        $("tela-jogo").hidden = rota.tela !== TELA.JOGO;
+        $("tela-jogo").hidden = !ehJogo(rota);
         $("tela-form").hidden = !noFormulario;
 
         if (rota.tela === TELA.INICIO && !vazio) desenharInicio();
         if (rota.tela === TELA.TODOS && !vazio) desenharTodos();
-        if (rota.tela === TELA.JOGO) desenharJogo(jogo);
+        if (ehJogo(rota)) desenharJogo(jogo);
         document.title = jogo ? `${jogo.nome} · GameFlow` : "GameFlow";
     }
 
-    // ---------- Guia ----------
+    // ---------- Guia e troféus ----------
 
     /*
      * Grava o que mudanca(jogo) devolver. Responde true se mudou, false se não havia o que mudar
-     * e null se não foi possível gravar. Desfazer devolve só o guia e os troféus: a capa e o
-     * cadastro podem ter mudado nesse meio tempo.
+     * e null se não foi possível gravar. Desfazer devolve só o guia, os troféus e a situação (que
+     * a platina muda): a capa pode ter sido copiada nesse meio tempo.
      */
     async function mudarGuia(mudanca, aviso) {
         const { id } = rota;
@@ -373,14 +394,32 @@
             return null;
         }
         if (!antes) return false;
-        if (rota.tela === TELA.JOGO && rota.id === id) desenhar();
+        if (ehJogo(rota) && rota.id === id) desenhar();
         if (aviso) {
-            avisar(aviso, () => mudar(id, (atual) => ({ ...atual, secoes: antes.secoes, trofeus: antes.trofeus })));
+            avisar(aviso, () => mudar(id, (atual) => ({ ...atual, secoes: antes.secoes, trofeus: antes.trofeus, situacao: antes.situacao })));
         } else fecharAviso(); // o "desfazer" anterior apagaria o que acabou de entrar
         return true;
     }
 
     const telaGuia = TelaGuia.criar({ mudar: mudarGuia, avisar, abrirFolha });
+    const telaTrofeus = TelaTrofeus.criar({
+        mudar: mudarGuia,
+        avisar,
+        abrirFolha,
+        verNoGuia(tarefaId) {
+            if (rota.tela === TELA.TROFEUS) {
+                window.addEventListener("hashchange", () => telaGuia.verTarefa(tarefaId), { once: true });
+                trocarPor({ tela: TELA.JOGO, id: rota.id });
+            } else telaGuia.verTarefa(tarefaId);
+        }
+    });
+
+    ["aba-guia", "aba-trofeus"].forEach((id) => $(id).addEventListener("click", (evento) => {
+        if (evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
+        evento.preventDefault();
+        const destino = { tela: id === "aba-guia" ? TELA.JOGO : TELA.TROFEUS, id: rota.id };
+        if (destino.tela !== rota.tela) trocarPor(destino);
+    }));
 
     // Volta para a tela de onde o jogo foi aberto
     $("jogo-voltar").addEventListener("click", () => {
@@ -401,25 +440,7 @@
     let conferencia = 0; // só a última imagem pedida pode mudar a tela
     let esperaDoEndereco = 0;
 
-    function criarOpcoes(destino, nome, opcoes, comCor) {
-        destino.replaceChildren(...opcoes.map((opcao) => {
-            const rotulo = criar("label");
-            const campo = criar("input");
-            campo.type = "radio";
-            campo.name = nome;
-            campo.value = opcao.id;
-            const visual = criar("span", "", comCor ? undefined : opcao.nome);
-            if (comCor) {
-                visual.dataset.cor = opcao.id;
-                campo.setAttribute("aria-label", opcao.nome);
-                rotulo.title = opcao.nome;
-            }
-            rotulo.append(campo, visual);
-            return rotulo;
-        }));
-    }
-
-    criarOpcoes($("f-cores"), "cor", Regras.CORES, true);
+    criarOpcoes($("f-cores"), "cor", Regras.CORES, { comCor: true });
     criarOpcoes($("f-plataformas"), "plataforma", Regras.PLATAFORMAS.map((nome) => ({ id: nome, nome })));
     criarOpcoes($("f-situacoes"), "situacao", Regras.SITUACOES);
 
@@ -535,7 +556,9 @@
     });
 
     function sairDoFormulario() {
-        voltarPara(rota.tela === TELA.EDITAR ? { tela: TELA.JOGO, id: rota.id } : { tela: TELA.INICIO });
+        const anterior = Rotas.ler(caminho.at(-2));
+        if (rota.tela !== TELA.EDITAR) voltarPara({ tela: TELA.INICIO });
+        else voltarPara(ehJogo(anterior) && anterior.id === rota.id ? anterior : { tela: TELA.JOGO, id: rota.id });
     }
 
     $("form-sair").addEventListener("click", sairDoFormulario);

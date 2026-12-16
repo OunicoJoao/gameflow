@@ -31,6 +31,7 @@ const Regras = (function () {
     ].map(Object.freeze));
 
     const NIVEIS = Object.freeze(["platina", "ouro", "prata", "bronze"]);
+    const NOME_DO_NIVEL = Object.freeze({ platina: "Platina", ouro: "Ouro", prata: "Prata", bronze: "Bronze" });
 
     const TIPO_ITEM = Object.freeze({ TAREFA: "tarefa", TEXTO: "texto" });
 
@@ -260,6 +261,7 @@ const Regras = (function () {
         PLATAFORMAS,
         SITUACOES,
         NIVEIS,
+        NOME_DO_NIVEL,
         TIPO_ITEM,
         PADRAO,
         LIMITES,

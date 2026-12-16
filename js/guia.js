@@ -1,6 +1,7 @@
 /*
  * guia.js
- * Regras do guia (docs/SPEC.md, seção 3): seções, tarefas, anotações e próximo passo.
+ * Regras do guia e dos troféus (docs/SPEC.md, seção 3): seções, tarefas, anotações, próximo passo
+ * e a ligação entre tarefas e troféus. A leitura da lista colada fica em trofeus.js.
  * Funções puras: recebem o jogo e devolvem um jogo novo. Quando não há o que mudar (o item não
  * existe, o texto está vazio, o limite foi atingido), devolvem o MESMO jogo que receberam.
  */
@@ -44,11 +45,26 @@ const Guia = (function (Regras) {
         };
     }
 
-    // O troféu ligado acompanha a tarefa
+    function acharTrofeu(jogo, id) {
+        return (id && jogo.trofeus.find((trofeu) => trofeu.id === id)) || null;
+    }
+
+    function tarefaDoTrofeu(jogo, trofeuId) {
+        for (const secao of jogo.secoes) {
+            const tarefa = secao.itens.find((item) => ehTarefa(item) && item.trofeuId === trofeuId);
+            if (tarefa) return tarefa;
+        }
+        return null;
+    }
+
+    // O troféu ligado acompanha a tarefa. Ganhar ou perder a platina muda a situação do jogo.
     function comTrofeu(jogo, trofeuId, feito) {
-        const trofeu = trofeuId && jogo.trofeus.find((outro) => outro.id === trofeuId);
+        const trofeu = acharTrofeu(jogo, trofeuId);
         if (!trofeu || trofeu.feito === feito) return jogo;
-        return { ...jogo, trofeus: jogo.trofeus.map((outro) => (outro === trofeu ? { ...outro, feito } : outro)) };
+        const novo = { ...jogo, trofeus: jogo.trofeus.map((outro) => (outro === trofeu ? { ...outro, feito } : outro)) };
+        if (trofeu.nivel !== "platina") return novo;
+        if (feito) return { ...novo, situacao: "platinado" };
+        return novo.situacao === "platinado" ? { ...novo, situacao: "jogando" } : novo;
     }
 
     // ---------- Marcar ----------
@@ -169,6 +185,85 @@ const Guia = (function (Regras) {
             .filter(Boolean);
     }
 
+    /*
+     * Uma tarefa nova já ligada a um troféu livre. O texto traz a descrição, para o próximo passo
+     * dizer o que fazer; ela fica de fora na platina (não é uma tarefa) e nos ocultos (spoiler).
+     */
+    function adicionarTrofeuAoGuia(jogo, secaoId, trofeuId) {
+        const trofeu = trofeusLivres(jogo).find((outro) => outro.id === trofeuId);
+        if (!trofeu) return jogo;
+        const comDescricao = trofeu.descricao && !trofeu.oculto && trofeu.nivel !== "platina";
+        const novo = adicionarItens(jogo, secaoId, TIPO_ITEM.TAREFA, [comDescricao ? `${trofeu.nome}: ${trofeu.descricao}` : trofeu.nome]);
+        if (novo === jogo) return jogo;
+        const secao = novo.secoes.find((outra) => outra.id === (secaoId ?? novo.secoes[0].id));
+        const item = secao.itens.at(-1);
+        return trocarItem(novo, item.id, { ...item, trofeuId, feito: trofeu.feito });
+    }
+
+    // ---------- Troféus ----------
+
+    // Os que podem ser ligados a uma tarefa: já revelados e fora do guia
+    function trofeusLivres(jogo) {
+        const ligados = trofeusNoGuia(jogo);
+        return jogo.trofeus.filter((trofeu) => !trofeu.secreto && !ligados.has(trofeu.id));
+    }
+
+    function trofeusNoGuia(jogo) {
+        return new Set(jogo.secoes.flatMap((secao) => secao.itens.map((item) => item.trofeuId).filter(Boolean)));
+    }
+
+    // Com o troféu, vai a tarefa ligada e as subtarefas dela
+    function marcarTrofeu(jogo, id, feito) {
+        const tarefa = tarefaDoTrofeu(jogo, id);
+        return tarefa ? marcarTarefa(jogo, tarefa.id, feito) : comTrofeu(jogo, id, feito);
+    }
+
+    function lerTrofeu({ nome, descricao, nivel, perdivel, oculto }) {
+        return {
+            nome: limpar(nome, LIMITES.NOME_TROFEU),
+            descricao: limpar(descricao, LIMITES.DESCRICAO_TROFEU),
+            nivel: Regras.NIVEIS.includes(nivel) ? nivel : "bronze",
+            perdivel: perdivel === true,
+            oculto: oculto === true
+        };
+    }
+
+    function adicionarTrofeu(jogo, dados) {
+        const trofeu = lerTrofeu(dados);
+        if (!trofeu.nome || jogo.trofeus.length >= LIMITES.TROFEUS) return jogo;
+        return { ...jogo, trofeus: [...jogo.trofeus, { id: novoId("t"), ...trofeu, feito: false, secreto: false, meta: null }] };
+    }
+
+    // Dar nome a um troféu secreto também é editar: ele deixa de ser secreto
+    function editarTrofeu(jogo, id, dados) {
+        const trofeu = acharTrofeu(jogo, id);
+        const novo = lerTrofeu(dados);
+        if (!trofeu || !novo.nome) return jogo;
+        return { ...jogo, trofeus: jogo.trofeus.map((outro) => (outro === trofeu ? { ...outro, ...novo, secreto: false } : outro)) };
+    }
+
+    // A tarefa ligada continua no guia, com a mesma situação
+    function excluirTrofeu(jogo, id) {
+        if (!acharTrofeu(jogo, id)) return jogo;
+        const tarefa = tarefaDoTrofeu(jogo, id);
+        const base = tarefa ? trocarItem(jogo, tarefa.id, { ...tarefa, trofeuId: null }) : jogo;
+        return { ...base, trofeus: base.trofeus.filter((trofeu) => trofeu.id !== id) };
+    }
+
+    // Ganhos e total de cada nível; os secretos ficam fora
+    function contarNiveis(jogo) {
+        return Regras.NIVEIS.map((nivel) => {
+            const deste = jogo.trofeus.filter((trofeu) => trofeu.nivel === nivel && !trofeu.secreto);
+            return { nivel, feitos: deste.filter((trofeu) => trofeu.feito).length, total: deste.length };
+        });
+    }
+
+    // "Meta: 14", só quando a descrição ainda não traz esse número
+    function textoDaMeta(trofeu) {
+        if (!trofeu.meta || trofeu.descricao.replace(/[.,]/g, "").includes(String(trofeu.meta))) return "";
+        return `Meta: ${trofeu.meta.toLocaleString("pt-BR")}`;
+    }
+
     // ---------- Editar e excluir ----------
 
     function editarSecao(jogo, id, titulo) {
@@ -198,8 +293,8 @@ const Guia = (function (Regras) {
         const subtarefas = (dados.subtarefas ?? [])
             .map((sub) => ({ id: sub.id || novoId("u"), texto: limpar(sub.texto, LIMITES.TAREFA), feito: sub.feito === true }))
             .filter((sub) => sub.texto);
-        const ocupado = jogo.secoes.some((secao) => secao.itens.some((outro) => outro.id !== id && ehTarefa(outro) && outro.trofeuId === dados.trofeuId));
-        const trofeu = dados.trofeuId && !ocupado ? jogo.trofeus.find((outro) => outro.id === dados.trofeuId) : null;
+        const dono = dados.trofeuId ? tarefaDoTrofeu(jogo, dados.trofeuId) : null;
+        const trofeu = !dono || dono === item ? acharTrofeu(jogo, dados.trofeuId) : null;
 
         const subtarefasFeitas = subtarefas.length > 0 && subtarefas.every((sub) => sub.feito);
         let feito = subtarefas.length ? subtarefasFeitas : item.feito;
@@ -285,6 +380,8 @@ const Guia = (function (Regras) {
 
     return Object.freeze({
         acharItem,
+        acharTrofeu,
+        tarefaDoTrofeu,
         contarItens,
         marcarTarefa,
         marcarSubtarefa,
@@ -296,6 +393,15 @@ const Guia = (function (Regras) {
         adicionarSecao,
         adicionarItens,
         separarTarefas,
+        adicionarTrofeuAoGuia,
+        trofeusLivres,
+        trofeusNoGuia,
+        marcarTrofeu,
+        adicionarTrofeu,
+        editarTrofeu,
+        excluirTrofeu,
+        contarNiveis,
+        textoDaMeta,
         editarSecao,
         editarTexto,
         editarTarefa,

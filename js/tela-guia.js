@@ -4,23 +4,26 @@
  * As regras ficam em guia.js. Quem grava é o app.js, pela função "mudar" recebida em criar().
  */
 
-/* global Regras, Guia, Arrastar */
+/* global Regras, Guia, Arrastar, Elementos */
 /* exported TelaGuia */
 const TelaGuia = (function () {
     "use strict";
 
     const { LIMITES, TIPO_ITEM } = Regras;
-    const MODO = Object.freeze({ TAREFA: "tarefa", TEXTO: "texto", SECAO: "secao" });
+    const { criar: criarElemento, criarIcone, criarBotao, criarCaixa, acertarFilhos, criarMemoria } = Elementos;
+    const MODO = Object.freeze({ TAREFA: "tarefa", TROFEU: "trofeu", TEXTO: "texto", SECAO: "secao" });
 
     // O que o menu "/" oferece
     const OPCOES = Object.freeze([
         { modo: MODO.TAREFA, nome: "Tarefa", detalhe: "Algo para fazer", termos: "tarefa fazer todo" },
+        { modo: MODO.TROFEU, nome: "Troféu", detalhe: "Da lista do jogo", termos: "trofeu conquista" },
         { modo: MODO.TEXTO, nome: "Texto", detalhe: "Anotação livre", termos: "texto anotacao nota" },
         { modo: MODO.SECAO, nome: "Seção", detalhe: "Um novo título", termos: "secao titulo" }
     ].map(Object.freeze));
 
     const DICA_DO_CAMPO = Object.freeze({
         [MODO.TAREFA]: "Nova tarefa, ou / para mais",
+        [MODO.TROFEU]: "Procure um troféu",
         [MODO.TEXTO]: "Escreva sua anotação",
         [MODO.SECAO]: "Nome da seção"
     });
@@ -28,35 +31,6 @@ const TelaGuia = (function () {
     const PAUSA_DO_FEITO = 400; // um toque duplo em "Feito" não conclui dois passos
 
     const $ = (id) => document.getElementById(id);
-
-    function criarElemento(nome, classe, conteudo) {
-        const elemento = document.createElement(nome);
-        if (classe) elemento.className = classe;
-        if (conteudo !== undefined) elemento.textContent = conteudo;
-        return elemento;
-    }
-
-    function criarIcone(id) {
-        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-        svg.setAttribute("class", "icone");
-        svg.setAttribute("aria-hidden", "true");
-        const uso = document.createElementNS("http://www.w3.org/2000/svg", "use");
-        uso.setAttribute("href", `#i-${id}`);
-        svg.append(uso);
-        return svg;
-    }
-
-    // "foco" identifica o botão depois que a tela é refeita, para o teclado não se perder
-    function criarBotao({ classe, texto, rotulo, icone, foco, aoClicar }) {
-        const botao = criarElemento("button", classe);
-        botao.type = "button";
-        if (icone) botao.append(criarIcone(icone));
-        if (texto) botao.append(texto);
-        if (rotulo) botao.setAttribute("aria-label", rotulo);
-        if (foco) botao.dataset.foco = foco;
-        botao.addEventListener("click", aoClicar);
-        return botao;
-    }
 
     function escreverComLinks(elemento, texto) {
         Guia.partesComLinks(texto).forEach((parte) => {
@@ -90,35 +64,11 @@ const TelaGuia = (function () {
         let compondo = null;       // { secaoId, modo }: onde está o campo de adicionar
         let destaque = 0;          // opção escolhida no menu "/"
 
-        /*
-         * O que já foi desenhado, por item e por seção. Como as regras nunca alteram um item (criam
-         * outro), o mesmo objeto com o mesmo estado da tela pode usar o mesmo elemento. Sem isso,
-         * um guia de 500 tarefas seria refeito inteiro a cada toque.
-         */
-        let prontos = new WeakMap();
-
-        function reaproveitar(objeto, estado, criarNovo) {
-            const pronto = prontos.get(objeto);
-            if (pronto?.estado === estado) return pronto.elemento;
-            const elemento = criarNovo();
-            prontos.set(objeto, { estado, elemento });
-            return elemento;
-        }
-
-        // Deixa os filhos exatamente nesta ordem, sem mexer nos que já estão no lugar
-        function acertarFilhos(pai, filhos) {
-            const manter = new Set(filhos);
-            [...pai.children].forEach((filho) => {
-                if (!manter.has(filho)) filho.remove();
-            });
-            filhos.forEach((filho, i) => {
-                if (pai.children[i] !== filho) pai.insertBefore(filho, pai.children[i] ?? null);
-            });
-        }
+        const memoria = criarMemoria();
 
         // Arrastar mexe nos elementos por fora: aí é preciso refazer
         function desenharDoZero() {
-            prontos = new WeakMap();
+            memoria.esquecer();
             desenhar(jogo);
         }
 
@@ -128,24 +78,13 @@ const TelaGuia = (function () {
 
         // ---------- Itens ----------
 
-        function criarCaixa({ feito, rotulo, foco, classe = "caixa", texto, aoClicar }) {
-            const caixa = criarBotao({ classe, foco, aoClicar });
-            caixa.setAttribute("role", "checkbox");
-            caixa.setAttribute("aria-checked", String(feito));
-            const quadro = criarElemento("span", "quadro");
-            quadro.append(criarIcone("certo"));
-            caixa.append(quadro);
-            if (texto) caixa.append(criarElemento("span", "", texto));
-            else caixa.setAttribute("aria-label", rotulo);
-            return caixa;
-        }
-
         function criarTarefa(item) {
             const elemento = criarElemento("div", "item");
             elemento.dataset.item = item.id;
             elemento.classList.toggle("feito", item.feito);
             const aberto = abertos.has(item.id);
-            const temDetalhes = Boolean(item.dica || item.subtarefas.length);
+            const trofeu = Guia.acharTrofeu(jogo, item.trofeuId);
+            const temDetalhes = Boolean(item.dica || item.subtarefas.length || trofeu);
 
             const linha = criarElemento("div", "item-linha");
             const abrir = criarBotao({
@@ -162,6 +101,7 @@ const TelaGuia = (function () {
                 const feitas = item.subtarefas.filter((sub) => sub.feito).length;
                 abrir.append(criarElemento("span", "item-conta", `${feitas}/${item.subtarefas.length}`));
             }
+            if (trofeu) abrir.append(criarIcone("trofeu", { classe: `icone-trofeu nivel-${trofeu.nivel}`, rotulo: `Troféu de ${trofeu.nivel}` }));
             if (temDetalhes) abrir.append(criarIcone("abrir"));
             linha.append(criarCaixa({
                 feito: item.feito,
@@ -173,6 +113,7 @@ const TelaGuia = (function () {
 
             if (aberto) {
                 const detalhes = criarElemento("div", "detalhes");
+                if (trofeu) detalhes.append(...criarDetalheDoTrofeu(trofeu, item.texto));
                 if (item.dica) detalhes.append(escreverComLinks(criarElemento("p", "dica"), item.dica));
                 item.subtarefas.forEach((sub) => detalhes.append(criarCaixa({
                     feito: sub.feito,
@@ -185,6 +126,16 @@ const TelaGuia = (function () {
                 elemento.append(detalhes);
             }
             return elemento;
+        }
+
+        // Só o que o texto da tarefa ainda não diz; devolve uma lista vazia se não faltar nada
+        function criarDetalheDoTrofeu(trofeu, texto) {
+            const descricao = trofeu.oculto && !trofeu.feito ? "Descrição oculta" : [trofeu.descricao, Guia.textoDaMeta(trofeu)].filter(Boolean).join(" ");
+            if (texto.includes(trofeu.nome) && texto.includes(descricao)) return [];
+            const elemento = criarElemento("p", "detalhe-trofeu");
+            elemento.append(criarElemento("strong", "", trofeu.nome));
+            if (descricao) elemento.append(criarElemento("span", "", descricao));
+            return [elemento];
         }
 
         function criarAnotacao(item) {
@@ -258,7 +209,9 @@ const TelaGuia = (function () {
         }
 
         function itemPronto(item) {
-            return reaproveitar(item, `${organizando} ${abertos.has(item.id)}`, () => {
+            const trofeu = Guia.acharTrofeu(jogo, item.trofeuId);
+            const doTrofeu = trofeu ? JSON.stringify([trofeu.nome, trofeu.descricao, trofeu.nivel, trofeu.oculto]) : "";
+            return memoria.usar(item, `${organizando} ${abertos.has(item.id)} ${doTrofeu}`, () => {
                 if (organizando) return criarLinhaDeOrganizar(item);
                 return item.tipo === TIPO_ITEM.TEXTO ? criarAnotacao(item) : criarTarefa(item);
             });
@@ -270,7 +223,7 @@ const TelaGuia = (function () {
          */
         function secaoPronta(secao) {
             const aqui = compondo?.secaoId === secao.id;
-            const elemento = reaproveitar(secao, `${organizando} ${aqui}`, () => criarSecao(secao));
+            const elemento = memoria.usar(secao, `${organizando} ${aqui}`, () => criarSecao(secao));
             acertarFilhos(elemento.querySelector(".secao-itens"), secao.itens.map(itemPronto));
             if (aqui && compositor.parentElement !== elemento) elemento.append(compositor);
             return elemento;
@@ -338,6 +291,15 @@ const TelaGuia = (function () {
             else if (chave) botaoComFoco(chave)?.focus({ preventScroll: true });
         }
 
+        // Abre os detalhes de uma tarefa e leva até ela
+        function verTarefa(id) {
+            organizando = false;
+            abertos.add(id);
+            desenhar(jogo);
+            irPara(`[data-item="${CSS.escape(id)}"]`);
+            botaoComFoco(`abrir:${id}`)?.focus({ preventScroll: true });
+        }
+
         // Chamada ao chegar na tela
         function entrar(novoJogo) {
             if (jogo?.id !== novoJogo.id) abertos = new Set();
@@ -373,9 +335,7 @@ const TelaGuia = (function () {
 
         $("proximo-ir").addEventListener("click", () => {
             if (!passoMostrado) return;
-            abertos.add(passoMostrado.tarefaId);
-            desenhar(jogo);
-            irPara(`[data-item="${CSS.escape(passoMostrado.tarefaId)}"]`);
+            verTarefa(passoMostrado.tarefaId);
         });
 
         // ---------- Adicionar ----------
@@ -396,26 +356,52 @@ const TelaGuia = (function () {
             (secaoId ? botaoComFoco(`adicionar:${secaoId}`) : $("nova-secao")).focus({ preventScroll: true });
         }
 
+        function semAcento(texto) {
+            return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+        }
+
+        // O que aparece abaixo do campo: os tipos, depois de "/", ou os troféus que ainda não estão no guia
         function opcoesDoMenu() {
-            if (!campo.value.startsWith("/") || campo.value.includes("\n")) return [];
-            const termo = campo.value.slice(1).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-            return OPCOES.filter((opcao) => opcao.termos.split(" ").some((palavra) => palavra.startsWith(termo)));
+            if (campo.value.startsWith("/") && !campo.value.includes("\n")) {
+                const termo = semAcento(campo.value.slice(1));
+                return OPCOES.filter((opcao) => opcao.termos.split(" ").some((palavra) => palavra.startsWith(termo)))
+                    .map((opcao) => ({ chave: opcao.modo, nome: opcao.nome, detalhe: opcao.detalhe, usar: () => escolherModo(opcao.modo) }));
+            }
+            if (compondo?.modo !== MODO.TROFEU) return [];
+            const palavras = semAcento(campo.value).split(/\s+/).filter(Boolean);
+            return Guia.trofeusLivres(jogo).filter((trofeu) => {
+                const textos = semAcento(`${trofeu.nome} ${trofeu.oculto ? "" : trofeu.descricao}`);
+                return palavras.every((palavra) => textos.includes(palavra));
+            }).map((trofeu) => ({
+                chave: trofeu.id, nome: trofeu.nome, detalhe: trofeu.oculto ? "Oculto" : trofeu.descricao, nivel: trofeu.nivel, usar: () => incluirTrofeu(trofeu.id)
+            }));
         }
 
         function mostrarCompositor() {
             const opcoes = opcoesDoMenu();
+            const semTrofeu = compondo.modo === MODO.TROFEU && opcoes.length === 0;
             destaque = Math.min(destaque, Math.max(0, opcoes.length - 1));
             menu.hidden = opcoes.length === 0;
+            $("compositor-nada").hidden = !semTrofeu;
+            if (semTrofeu) {
+                $("compositor-nada").textContent = Guia.trofeusLivres(jogo).length
+                    ? "Nenhum troféu com esse nome."
+                    : "Nenhum troféu livre. Cole a lista na parte de troféus ou revele os secretos.";
+            }
             menu.replaceChildren(...opcoes.map((opcao, i) => {
-                const botao = criarBotao({ classe: "opcao", aoClicar: () => escolherModo(opcao.modo) });
-                botao.id = `opcao-${opcao.modo}`;
+                const botao = criarBotao({ classe: "opcao", aoClicar: opcao.usar });
+                botao.id = `opcao-${opcao.chave}`;
                 botao.setAttribute("role", "option");
                 botao.setAttribute("aria-selected", String(i === destaque));
                 botao.tabIndex = -1;
-                botao.append(criarElemento("strong", "", opcao.nome), criarElemento("span", "", opcao.detalhe));
+                if (opcao.nivel) botao.append(criarIcone("trofeu", { classe: `icone-trofeu nivel-${opcao.nivel}`, rotulo: Regras.NOME_DO_NIVEL[opcao.nivel] }));
+                const textos = criarElemento("span", "opcao-textos");
+                textos.append(criarElemento("strong", "", opcao.nome), criarElemento("span", "", opcao.detalhe));
+                botao.append(textos);
                 return botao;
             }));
-            if (opcoes.length) campo.setAttribute("aria-activedescendant", `opcao-${opcoes[destaque].modo}`);
+            menu.children[destaque]?.scrollIntoView({ block: "nearest" });
+            if (opcoes.length) campo.setAttribute("aria-activedescendant", `opcao-${opcoes[destaque].chave}`);
             else campo.removeAttribute("aria-activedescendant");
 
             const quantas = compondo.modo === MODO.TAREFA ? Guia.separarTarefas(campo.value).length : 1;
@@ -426,6 +412,18 @@ const TelaGuia = (function () {
             $("compositor-fechar").hidden = jogo.secoes.length === 0;
             campo.style.height = "auto";
             campo.style.height = `${campo.scrollHeight}px`;
+        }
+
+        // Continua escolhendo troféus, para incluir vários seguidos
+        async function incluirTrofeu(trofeuId) {
+            const { secaoId } = compondo;
+            campo.value = "";
+            const mudou = await mudar((atual) => Guia.adicionarTrofeuAoGuia(atual, secaoId, trofeuId));
+            if (mudou) compondo = { secaoId: secaoId ?? jogo.secoes[0].id, modo: MODO.TROFEU };
+            else if (mudou === false) avisar(`O limite é de ${LIMITES.ITENS} itens por jogo.`);
+            desenhar(jogo);
+            campo.focus({ preventScroll: true });
+            compositor.scrollIntoView({ block: "nearest" });
         }
 
         function escolherModo(modo) {
@@ -439,11 +437,11 @@ const TelaGuia = (function () {
         async function incluir() {
             const opcoes = opcoesDoMenu();
             if (opcoes.length) {
-                escolherModo(opcoes[destaque].modo);
+                opcoes[destaque].usar();
                 return;
             }
             const escrito = campo.value;
-            if (!escrito.trim()) return;
+            if (!escrito.trim() || compondo.modo === MODO.TROFEU) return;
             const { secaoId, modo } = compondo;
             campo.value = ""; // já livre para a próxima, enquanto esta é gravada
 
@@ -489,9 +487,11 @@ const TelaGuia = (function () {
                 mostrarCompositor();
             } else if (evento.key === "Escape") {
                 evento.preventDefault();
-                if (quantas) {
+                if (campo.value.startsWith("/")) {
                     campo.value = "";
                     mostrarCompositor();
+                } else if (compondo.modo === MODO.TROFEU) {
+                    escolherModo(MODO.TAREFA);
                 } else if (jogo.secoes.length) fecharCompositor();
             }
         });
@@ -530,10 +530,22 @@ const TelaGuia = (function () {
             mostrarErro(false);
 
             $("item-so-tarefa").hidden = modo !== MODO.TAREFA;
+            if (modo === MODO.TAREFA) listarTrofeus(item.trofeuId);
             $("item-dica").value = item.dica ?? "";
             $("item-subtarefas").replaceChildren(...(item.subtarefas ?? []).map(criarCampoDeSubtarefa));
             abrirFolha(folha);
             folha.scrollTop = 0;
+        }
+
+        // Os livres e o que já está ligado a esta tarefa
+        function listarTrofeus(atual) {
+            const livres = new Set(Guia.trofeusLivres(jogo).map((trofeu) => trofeu.id));
+            const opcoes = jogo.trofeus.filter((trofeu) => livres.has(trofeu.id) || trofeu.id === atual);
+            $("item-trofeu").replaceChildren(new Option("Nenhum", ""), ...opcoes.map((trofeu) => (
+                new Option(`${trofeu.nome} (${Regras.NOME_DO_NIVEL[trofeu.nivel] ?? "Secreto"})`, trofeu.id)
+            )));
+            $("item-trofeu").value = atual ?? "";
+            $("item-campo-trofeu").hidden = opcoes.length === 0;
         }
 
         function mostrarErro(comErro) {
@@ -590,6 +602,7 @@ const TelaGuia = (function () {
             const dados = {
                 texto,
                 dica: $("item-dica").value,
+                trofeuId: $("item-trofeu").value || null,
                 subtarefas: [...$("item-subtarefas").children].map((linha) => ({
                     id: linha.dataset.id, feito: linha.dataset.feito === "true", texto: linha.querySelector("input").value
                 }))
@@ -597,8 +610,7 @@ const TelaGuia = (function () {
             const mudou = await mudar((atual) => {
                 if (modo === MODO.SECAO) return Guia.editarSecao(atual, id, texto);
                 if (modo === MODO.TEXTO) return Guia.editarTexto(atual, id, texto);
-                const trofeuId = Guia.acharItem(atual, id)?.item.trofeuId ?? null;
-                return Guia.editarTarefa(atual, id, { ...dados, trofeuId });
+                return Guia.editarTarefa(atual, id, dados);
             }, "Alterações salvas");
             if (mudou !== null) folha.close();
         });
@@ -646,7 +658,7 @@ const TelaGuia = (function () {
             aoCancelar: desenharDoZero
         });
 
-        return Object.freeze({ desenhar, entrar });
+        return Object.freeze({ desenhar, entrar, verTarefa });
     }
 
     return Object.freeze({ criar });

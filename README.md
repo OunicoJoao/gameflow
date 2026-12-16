@@ -7,7 +7,7 @@ Seu guia pessoal para jogos: escreva o roteiro, acompanhe os troféus e saiba se
 - [x] **Marco 1:** cadastrar, editar e excluir jogos, com capa por endereço ou por imagem do aparelho
 - [x] **Marco 2:** guia com seções, tarefas, subtarefas, dicas, anotações e próximo passo
 - [x] **Marco 3:** início com rolagem lateral das capas, a cor de cada jogo e a grade com busca
-- [ ] **Marco 4:** troféus e colar a lista do PSNProfiles (a leitura da lista já está pronta)
+- [x] **Marco 4:** troféus, colar a lista do PSNProfiles e ligar cada troféu a uma tarefa do guia
 - [ ] **Marco 5:** backup, uso sem internet e publicação
 
 ## Rodar no computador
