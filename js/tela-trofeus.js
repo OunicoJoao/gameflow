@@ -12,11 +12,7 @@ const TelaTrofeus = (function () {
     const { NIVEIS, NOME_DO_NIVEL, LIMITES } = Regras;
     const { criar: criarElemento, criarIcone, criarBotao, criarCaixa, criarOpcoes, acertarFilhos, criarMemoria } = Elementos;
 
-    const FILTROS = Object.freeze([
-        { id: "todos", nome: "Todos", passa: () => true },
-        { id: "faltam", nome: "Faltam", passa: (trofeu) => !trofeu.feito },
-        { id: "perdiveis", nome: "Perdíveis", passa: (trofeu) => trofeu.perdivel }
-    ].map(Object.freeze));
+    const FILTROS = Guia.FILTROS_DE_TROFEU;
 
     const $ = (id) => document.getElementById(id);
 

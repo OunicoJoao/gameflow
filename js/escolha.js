@@ -1,7 +1,7 @@
 /*
  * escolha.js
  * Lista de seleção com o visual do app, no lugar do <select> do navegador: cada opção pode ter
- * ícone e descrição, e listas longas ganham uma busca.
+ * ícone e descrição, e listas longas ganham uma busca e filtros.
  *
  * O painel é um "popover": aparece por cima de tudo (inclusive das folhas), sem ser cortado por
  * elas, e o navegador já o fecha com Esc ou com um toque fora.
@@ -12,9 +12,9 @@
 const Escolha = (function () {
     "use strict";
 
-    const { criar: criarElemento, criarIcone } = Elementos;
+    const { criar: criarElemento, criarIcone, criarBotao } = Elementos;
     const BUSCA_A_PARTIR_DE = 8; // opções
-    const ALTURA_MAXIMA = 380;
+    const ALTURA_MAXIMA = 430;
     const FOLGA = 8;             // até o botão e até a borda da tela
 
     let quantas = 0;
@@ -26,14 +26,17 @@ const Escolha = (function () {
     /*
      * lugar: elemento vazio onde a lista entra
      * rotulo: elemento com o nome do campo, para o leitor de tela
-     * Cada opção é { id, nome, detalhe?, icone?: { id, classe, rotulo } }.
+     * filtros: [{ id, nome, passa(opcao) }]; o primeiro é o inicial e deve deixar passar tudo
+     * Cada opção é { id, nome, detalhe?, icone?: { id, classe, rotulo }, fixa? }. As fixas
+     * aparecem em qualquer filtro.
      */
-    function criar(lugar, { rotulo, dicaDaBusca = "Buscar" }) {
+    function criar(lugar, { rotulo, dicaDaBusca = "Buscar", filtros = [] }) {
         const prefixo = `escolha-${++quantas}`;
         let opcoes = [];
         let visiveis = [];
         let valor = "";
         let destaque = 0;
+        let [filtro] = filtros;
 
         const botao = criarElemento("button", "escolha");
         botao.type = "button";
@@ -63,7 +66,10 @@ const Escolha = (function () {
         lista.setAttribute("aria-labelledby", rotulo.id);
         const nada = criarElemento("p", "escolha-nada", "Nada encontrado.");
         nada.setAttribute("role", "status");
-        painel.append(busca, lista, nada);
+        const barraDeFiltros = criarElemento("div", "filtros escolha-filtros");
+        barraDeFiltros.setAttribute("role", "group");
+        barraDeFiltros.setAttribute("aria-label", "Filtrar");
+        painel.append(busca, barraDeFiltros, lista, nada);
 
         botao.popoverTargetElement = painel; // abre e fecha sem precisar de código
         lugar.replaceChildren(botao, painel);
@@ -85,6 +91,7 @@ const Escolha = (function () {
         function desenharLista() {
             const palavras = semAcento(busca.value).split(/\s+/).filter(Boolean);
             visiveis = opcoes.filter((opcao) => {
+                if (filtro && !opcao.fixa && !filtro.passa(opcao)) return false;
                 const textos = semAcento(`${opcao.nome} ${opcao.detalhe ?? ""}`);
                 return palavras.every((palavra) => textos.includes(palavra));
             });
@@ -98,7 +105,28 @@ const Escolha = (function () {
                 return item;
             }));
             lista.hidden = visiveis.length === 0;
-            nada.hidden = visiveis.length > 0;
+            nada.hidden = visiveis.some((opcao) => !opcao.fixa);
+        }
+
+        function desenharFiltros() {
+            barraDeFiltros.hidden = filtros.length === 0 || opcoes.length < BUSCA_A_PARTIR_DE;
+            barraDeFiltros.replaceChildren(...filtros.map((opcao) => {
+                const etiqueta = criarBotao({ classe: "etiqueta", texto: opcao.nome, aoClicar: (evento) => filtrar(opcao, evento) });
+                etiqueta.setAttribute("aria-pressed", String(opcao === filtro));
+                return etiqueta;
+            }));
+        }
+
+        function filtrar(novo, evento) {
+            filtro = novo;
+            desenharFiltros();
+            desenharLista();
+            lista.scrollTop = 0;
+            destacar(visiveis.findIndex((opcao) => !opcao.fixa));
+            // Com o mouse, dá para continuar digitando; com o teclado, o foco fica no filtro
+            const peloTeclado = evento.detail === 0;
+            if (peloTeclado) barraDeFiltros.children[filtros.indexOf(novo)].focus();
+            else focarNoPainel();
         }
 
         // A opção em que o teclado está; o foco de verdade continua na busca ou na lista
@@ -149,8 +177,10 @@ const Escolha = (function () {
 
         painel.addEventListener("beforetoggle", (evento) => {
             if (evento.newState !== "open") return;
+            peloTab = false;
             busca.value = "";
             busca.hidden = opcoes.length < BUSCA_A_PARTIR_DE;
+            desenharFiltros();
             desenharLista();
             posicionar();
         });
@@ -160,9 +190,22 @@ const Escolha = (function () {
             botao.setAttribute("aria-expanded", String(abriu));
             if (!abriu) return;
             destacar(visiveis.findIndex((opcao) => opcao.id === valor));
-            // Com o dedo, focar a busca abriria o teclado por cima da lista
+            focarNoPainel();
+        });
+
+        // Com o dedo, focar a busca abriria o teclado por cima da lista
+        function focarNoPainel() {
             const comMouse = matchMedia("(hover: hover) and (pointer: fine)").matches;
             (comMouse && !busca.hidden ? busca : lista).focus({ preventScroll: true });
+        }
+
+        /*
+         * O Tab passa pela busca e pelos filtros; ao sair do painel por ele, a lista fecha. Com o
+         * mouse não: o clique no botão a fecharia aqui e a abriria de novo logo em seguida.
+         */
+        let peloTab = false;
+        painel.addEventListener("focusout", (evento) => {
+            if (peloTab && evento.relatedTarget && !painel.contains(evento.relatedTarget) && aberta()) painel.hidePopover();
         });
 
         function acompanhar() {
@@ -187,10 +230,13 @@ const Escolha = (function () {
 
         painel.addEventListener("keydown", (evento) => {
             if (evento.isComposing) return;
+            peloTab = evento.key === "Tab";
+            const noFiltro = barraDeFiltros.contains(evento.target);
+            if (noFiltro && evento.key === "Enter") return; // aciona o próprio filtro
             const passo = { ArrowDown: 1, ArrowUp: -1, PageDown: 6, PageUp: -6 }[evento.key];
             if (passo) destacar(destaque + passo);
             else if (evento.key === "Enter") escolher(destaque);
-            else if (evento.key === "Escape" || evento.key === "Tab") {
+            else if (evento.key === "Escape") {
                 // Fecha só a lista, e não a folha que está embaixo
                 painel.hidePopover();
                 botao.focus();
@@ -199,6 +245,10 @@ const Escolha = (function () {
             else return;
             evento.preventDefault();
             evento.stopPropagation();
+        });
+
+        painel.addEventListener("pointerdown", () => {
+            peloTab = false;
         });
 
         lista.addEventListener("pointermove", (evento) => {
@@ -217,6 +267,7 @@ const Escolha = (function () {
         return Object.freeze({
             definir(novas, novoValor) {
                 opcoes = novas;
+                [filtro] = filtros;
                 valor = novas.some((opcao) => opcao.id === novoValor) ? novoValor : novas[0]?.id ?? "";
                 desenharBotao();
             },

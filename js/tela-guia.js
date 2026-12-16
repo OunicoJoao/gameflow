@@ -537,14 +537,19 @@ const TelaGuia = (function () {
             folha.scrollTop = 0;
         }
 
-        const escolhaDeTrofeu = Escolha.criar($("item-trofeu"), { rotulo: $("item-trofeu-rotulo"), dicaDaBusca: "Procurar um troféu" });
+        const escolhaDeTrofeu = Escolha.criar($("item-trofeu"), {
+            rotulo: $("item-trofeu-rotulo"),
+            dicaDaBusca: "Procurar um troféu",
+            filtros: Guia.FILTROS_DE_TROFEU.map(({ id, nome, passa }) => ({ id, nome, passa: (opcao) => passa(opcao.trofeu) }))
+        });
 
         // Os livres e o que já está ligado a esta tarefa
         function listarTrofeus(atual) {
             const livres = new Set(Guia.trofeusLivres(jogo).map((trofeu) => trofeu.id));
             const opcoes = jogo.trofeus.filter((trofeu) => livres.has(trofeu.id) || trofeu.id === atual);
-            escolhaDeTrofeu.definir([{ id: "", nome: "Nenhum" }, ...opcoes.map((trofeu) => ({
+            escolhaDeTrofeu.definir([{ id: "", nome: "Nenhum", fixa: true }, ...opcoes.map((trofeu) => ({
                 id: trofeu.id,
+                trofeu,
                 nome: trofeu.nome,
                 detalhe: trofeu.oculto && !trofeu.feito ? "Oculto" : trofeu.descricao,
                 icone: { id: "trofeu", classe: `icone-trofeu nivel-${trofeu.nivel}`, rotulo: Regras.NOME_DO_NIVEL[trofeu.nivel] ?? "Secreto" }

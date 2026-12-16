@@ -202,6 +202,13 @@ const Guia = (function (Regras) {
 
     // ---------- Troféus ----------
 
+    // Os mesmos na aba de troféus e na lista que liga um troféu a uma tarefa
+    const FILTROS_DE_TROFEU = Object.freeze([
+        { id: "todos", nome: "Todos", passa: () => true },
+        { id: "faltam", nome: "Faltam", passa: (trofeu) => !trofeu.feito },
+        { id: "perdiveis", nome: "Perdíveis", passa: (trofeu) => trofeu.perdivel }
+    ].map(Object.freeze));
+
     // Os que podem ser ligados a uma tarefa: já revelados e fora do guia
     function trofeusLivres(jogo) {
         const ligados = trofeusNoGuia(jogo);
@@ -394,6 +401,7 @@ const Guia = (function (Regras) {
         adicionarItens,
         separarTarefas,
         adicionarTrofeuAoGuia,
+        FILTROS_DE_TROFEU,
         trofeusLivres,
         trofeusNoGuia,
         marcarTrofeu,

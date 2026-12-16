@@ -999,6 +999,9 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
 .escolha-busca::placeholder { color: #a5a1b3; opacity: 1; }
 .escolha-busca:focus-visible { outline-width: 2px; outline-offset: -2px; outline-color: var(--destaque); }
 
+.escolha-painel .escolha-filtros { flex: none; margin: 0 0 6px; }
+.escolha-filtros .etiqueta { background: var(--fundo); }
+
 .escolha-lista { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: 14px; }
 .escolha-lista:focus-visible { outline: none; }
 
