@@ -237,6 +237,24 @@ const Regras = (function () {
             || Date.parse(b.abertoEm) - Date.parse(a.abertoEm));
     }
 
+    function semAcento(valor) {
+        return valor.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    }
+
+    // Procura pelo nome, sem diferenciar maiúsculas e acentos; cada palavra pode estar em qualquer lugar
+    function buscarJogos(jogos, termo) {
+        const palavras = semAcento(termo).split(/\s+/).filter(Boolean);
+        return jogos.filter((jogo) => {
+            const nome = semAcento(jogo.nome);
+            return palavras.every((palavra) => nome.includes(palavra));
+        });
+    }
+
+    // O aberto por último; null se não houver jogos
+    function ultimoAberto(jogos) {
+        return jogos.reduce((ultimo, jogo) => (!ultimo || Date.parse(jogo.abertoEm) > Date.parse(ultimo.abertoEm) ? jogo : ultimo), null);
+    }
+
     return Object.freeze({
         CORES,
         PLATAFORMAS,
@@ -253,7 +271,9 @@ const Regras = (function () {
         normalizarJogo,
         progresso,
         nomeDaSituacao,
-        ordenarJogos
+        ordenarJogos,
+        buscarJogos,
+        ultimoAberto
     });
 })();
 

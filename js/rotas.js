@@ -10,6 +10,7 @@ const Rotas = (function () {
 
     const TELA = Object.freeze({
         INICIO: "inicio",
+        TODOS: "todos",
         NOVO: "novo",
         JOGO: "jogo",
         EDITAR: "editar"
@@ -17,6 +18,7 @@ const Rotas = (function () {
 
     function ler(hash) {
         const [parte, id, acao, ...resto] = String(hash ?? "").replace(/^#?\/?/, "").split("/").filter(Boolean);
+        if (parte === "todos" && !id) return { tela: TELA.TODOS };
         if (parte === "novo" && !id) return { tela: TELA.NOVO };
         if (parte === "jogo" && id && resto.length === 0) {
             if (!acao) return { tela: TELA.JOGO, id: decodificar(id) };
@@ -35,6 +37,7 @@ const Rotas = (function () {
     }
 
     function criar({ tela, id }) {
+        if (tela === TELA.TODOS) return "#/todos";
         if (tela === TELA.NOVO) return "#/novo";
         if (tela === TELA.JOGO) return `#/jogo/${encodeURIComponent(id)}`;
         if (tela === TELA.EDITAR) return `#/jogo/${encodeURIComponent(id)}/editar`;

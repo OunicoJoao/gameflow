@@ -4,7 +4,7 @@
  * O que a pessoa escreve entra na tela só com textContent.
  */
 
-/* global Regras, Rotas, Armazenamento, Capas */
+/* global Regras, Rotas, Armazenamento, Capas, Guia, Carrossel, TelaGuia */
 (function () {
     "use strict";
 
@@ -47,6 +47,7 @@
     }
 
     function aoNavegar() {
+        const { tela: telaAnterior } = rota;
         rota = Rotas.ler(location.hash);
         const jogo = rota.id ? acharJogo(rota.id) : null;
         if (rota.id && !jogo) {
@@ -59,6 +60,9 @@
 
         if (rota.tela === TELA.NOVO) abrirFormulario(null);
         if (rota.tela === TELA.EDITAR) abrirFormulario(jogo);
+        if (rota.tela === TELA.JOGO) telaGuia.entrar(jogo);
+        if (rota.tela === TELA.INICIO) entrarNoInicio(telaAnterior);
+        if (rota.tela === TELA.TODOS && telaAnterior === TELA.INICIO) $("busca").value = "";
         desenhar();
         window.scrollTo(0, 0);
         document.querySelector("main:not([hidden]) h1")?.focus({ preventScroll: true });
@@ -185,21 +189,111 @@
 
         if (jogo.capa.url || jogo.capa.imagem) {
             capa.classList.add("abrindo");
-            Capas.enderecoDe(jogo.capa)
-                .then(Capas.carregar)
-                .then((imagem) => {
-                    imagem.alt = "";
-                    imagem.draggable = false;
-                    capa.append(imagem);
-                })
-                .catch(() => {})
-                .finally(() => capa.classList.remove("abrindo"));
+            aoAparecer(capa, () => {
+                Capas.enderecoDe(jogo.capa)
+                    .then(Capas.carregar)
+                    .then((imagem) => {
+                        imagem.alt = "";
+                        imagem.draggable = false;
+                        capa.append(imagem);
+                    })
+                    .catch(() => {})
+                    .finally(() => capa.classList.remove("abrindo"));
+            });
         }
         return capa;
     }
 
+    // Com muitos jogos, cada capa só é aberta quando está perto de aparecer na tela
+    const acoesAoAparecer = new WeakMap();
+    const observador = new IntersectionObserver((entradas) => {
+        entradas.filter((entrada) => entrada.isIntersecting).forEach(({ target }) => {
+            observador.unobserve(target);
+            acoesAoAparecer.get(target)();
+        });
+    }, { rootMargin: "400px", scrollMargin: "0px 600px" });
+
+    function aoAparecer(elemento, acao) {
+        acoesAoAparecer.set(elemento, acao);
+        observador.observe(elemento);
+    }
+
+    // ---------- Início ----------
+
+    let ordem = [];          // ids na ordem das capas; só é refeita ao entrar na tela
+    let escolhido = null;    // id do jogo no centro
+    const carrossel = Carrossel.criar($("trilho"), {
+        aoMudar(indice) {
+            escolhido = ordem[indice];
+            desenharEscolhido();
+        }
+    });
+
+    // Vindo de "todos os jogos", continua na mesma capa; senão, abre no último jogo usado
+    function entrarNoInicio(telaAnterior) {
+        ordem = Regras.ordenarJogos(jogos).map((jogo) => jogo.id);
+        if (telaAnterior !== TELA.TODOS || !acharJogo(escolhido)) escolhido = Regras.ultimoAberto(jogos)?.id ?? null;
+        capasMostradas = "";
+    }
+
+    function criarCartaz(jogo) {
+        const cartaz = criar("a", "cartaz");
+        cartaz.href = Rotas.criar({ tela: TELA.JOGO, id: jogo.id });
+        cartaz.setAttribute("aria-label", jogo.nome);
+        cartaz.draggable = false;
+        cartaz.append(criarCapa(jogo));
+        return cartaz;
+    }
+
+    let capasMostradas = "";
+
     function desenharInicio() {
-        $("grade").replaceChildren(...Regras.ordenarJogos(jogos).map((jogo) => {
+        // Um jogo pode ter sido criado ou excluído em outra aba: mantém a ordem e acerta as diferenças
+        const ids = new Set(jogos.map((jogo) => jogo.id));
+        ordem = [...ordem.filter((id) => ids.has(id)), ...[...ids].filter((id) => !ordem.includes(id))];
+        if (!ids.has(escolhido)) escolhido = Regras.ultimoAberto(jogos)?.id ?? null;
+
+        const naOrdem = ordem.map(acharJogo);
+        const capas = JSON.stringify(naOrdem.map((jogo) => [jogo.id, jogo.nome, jogo.cor, jogo.capa.url || jogo.capa.imagem]));
+        if (capas !== capasMostradas) {
+            capasMostradas = capas;
+            carrossel.mostrar(naOrdem.map(criarCartaz), ordem.indexOf(escolhido));
+        }
+        desenharEscolhido();
+    }
+
+    function desenharEscolhido() {
+        const jogo = acharJogo(escolhido);
+        if (!jogo) return;
+        const progresso = Regras.progresso(jogo);
+        const { rotulo, texto, apoio } = Guia.resumo(jogo);
+        const endereco = Rotas.criar({ tela: TELA.JOGO, id: jogo.id });
+        $("tela-inicio").dataset.cor = jogo.cor;
+        $("inicio-fantasma").textContent = jogo.nome;
+        $("inicio-nome").textContent = jogo.nome;
+        $("inicio-detalhes").textContent = detalhesDe(jogo);
+        $("inicio-barra").style.width = `${progresso.porcentagem}%`;
+        $("inicio-conta").textContent = progresso.texto;
+        $("inicio-rotulo").textContent = rotulo;
+        $("inicio-texto").textContent = texto;
+        $("inicio-apoio").textContent = apoio;
+        $("inicio-ver").href = endereco;
+        $("inicio-abrir").href = endereco;
+        $("jogo-anterior").disabled = ordem[0] === jogo.id;
+        $("jogo-seguinte").disabled = ordem.at(-1) === jogo.id;
+    }
+
+    $("jogo-anterior").addEventListener("click", () => carrossel.irPara(carrossel.indice() - 1));
+    $("jogo-seguinte").addEventListener("click", () => carrossel.irPara(carrossel.indice() + 1));
+
+    // ---------- Todos os jogos ----------
+
+    function desenharTodos() {
+        const termo = $("busca").value;
+        const achados = Regras.buscarJogos(Regras.ordenarJogos(jogos), termo);
+        $("busca-vazia").hidden = achados.length > 0;
+        $("busca-vazia").textContent = achados.length ? "" : `Nenhum jogo com “${termo.trim()}”.`;
+        $("grade").replaceChildren(...achados.map((jogo) => {
             const item = criar("li");
             const link = criar("a");
             link.href = Rotas.criar({ tela: TELA.JOGO, id: jogo.id });
@@ -213,33 +307,86 @@
         }));
     }
 
+    $("busca").addEventListener("input", desenharTodos);
+    $("todos-voltar").addEventListener("click", () => voltarPara({ tela: TELA.INICIO }));
+
+    // ---------- Jogo ----------
+
+    function detalhesDe(jogo) {
+        return `${jogo.plataforma} · ${Regras.nomeDaSituacao(jogo.situacao)}`;
+    }
+
     function desenharJogo(jogo) {
         const progresso = Regras.progresso(jogo);
         $("tela-jogo").dataset.cor = jogo.cor;
         $("jogo-nome").textContent = jogo.nome;
-        $("jogo-detalhes").textContent = `${jogo.plataforma} · ${Regras.nomeDaSituacao(jogo.situacao)}`;
+        $("jogo-detalhes").textContent = detalhesDe(jogo);
         $("jogo-editar").href = Rotas.criar({ tela: TELA.EDITAR, id: jogo.id });
-        $("jogo-capa").replaceChildren(criarCapa(jogo));
+        // Refazer a capa a cada tarefa marcada faria a imagem piscar
+        const capa = JSON.stringify([jogo.id, jogo.nome, jogo.cor, jogo.capa]);
+        if ($("jogo-capa").dataset.capa !== capa) {
+            $("jogo-capa").dataset.capa = capa;
+            $("jogo-capa").replaceChildren(criarCapa(jogo));
+        }
         $("jogo-barra").style.width = `${progresso.porcentagem}%`;
         $("jogo-progresso").textContent = progresso.texto;
+        $("folha-item").dataset.cor = jogo.cor;
+        telaGuia.desenhar(jogo);
     }
 
     function desenhar() {
         const jogo = rota.id ? acharJogo(rota.id) : null;
         const noFormulario = rota.tela === TELA.NOVO || rota.tela === TELA.EDITAR;
-        const vazio = rota.tela === TELA.INICIO && jogos.length === 0;
+        const vazio = jogos.length === 0 && (rota.tela === TELA.INICIO || rota.tela === TELA.TODOS);
 
         $("tela-vazia").hidden = !vazio;
         $("tela-inicio").hidden = rota.tela !== TELA.INICIO || vazio;
+        $("tela-todos").hidden = rota.tela !== TELA.TODOS || vazio;
         $("tela-jogo").hidden = rota.tela !== TELA.JOGO;
         $("tela-form").hidden = !noFormulario;
 
-        if (rota.tela === TELA.INICIO) desenharInicio();
+        if (rota.tela === TELA.INICIO && !vazio) desenharInicio();
+        if (rota.tela === TELA.TODOS && !vazio) desenharTodos();
         if (rota.tela === TELA.JOGO) desenharJogo(jogo);
         document.title = jogo ? `${jogo.nome} · GameFlow` : "GameFlow";
     }
 
-    $("jogo-voltar").addEventListener("click", () => voltarPara({ tela: TELA.INICIO }));
+    // ---------- Guia ----------
+
+    /*
+     * Grava o que mudanca(jogo) devolver. Responde true se mudou, false se não havia o que mudar
+     * e null se não foi possível gravar. Desfazer devolve só o guia e os troféus: a capa e o
+     * cadastro podem ter mudado nesse meio tempo.
+     */
+    async function mudarGuia(mudanca, aviso) {
+        const { id } = rota;
+        let antes = null;
+        try {
+            await mudar(id, (atual) => {
+                const novo = mudanca(atual);
+                if (novo === atual) return null;
+                antes = atual;
+                return { ...novo, alteradoEm: new Date().toISOString() };
+            });
+        } catch (erro) {
+            avisarFalha(erro);
+            return null;
+        }
+        if (!antes) return false;
+        if (rota.tela === TELA.JOGO && rota.id === id) desenhar();
+        if (aviso) {
+            avisar(aviso, () => mudar(id, (atual) => ({ ...atual, secoes: antes.secoes, trofeus: antes.trofeus })));
+        } else fecharAviso(); // o "desfazer" anterior apagaria o que acabou de entrar
+        return true;
+    }
+
+    const telaGuia = TelaGuia.criar({ mudar: mudarGuia, avisar, abrirFolha });
+
+    // Volta para a tela de onde o jogo foi aberto
+    $("jogo-voltar").addEventListener("click", () => {
+        const deTodos = caminho.at(-2) === Rotas.criar({ tela: TELA.TODOS });
+        voltarPara({ tela: deTodos ? TELA.TODOS : TELA.INICIO });
+    });
 
     // ---------- Formulário ----------
 
