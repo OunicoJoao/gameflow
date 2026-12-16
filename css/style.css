@@ -272,15 +272,15 @@ a { color: inherit; }
 
 .campo-de-cor span {
     position: absolute;
-    top: 66px;
-    left: -8px;
+    top: 70px;
+    left: 20px;
+    right: 20px;
     color: rgb(255 255 255 / .11);
     font-family: var(--fonte-titulo);
     font-weight: 900;
-    font-size: calc(var(--capa-altura) * .57);
-    line-height: .78;
+    font-size: calc(var(--capa-altura) * .57); /* o maior tamanho; app.js diminui para o nome caber */
+    line-height: .8;
     text-transform: uppercase;
-    white-space: nowrap;
 }
 
 #tela-inicio .topo { position: relative; gap: 8px; padding: 16px 20px 12px; }
@@ -1050,7 +1050,7 @@ body.arrastando { cursor: grabbing; user-select: none; -webkit-user-select: none
 
     #tela-inicio { --capa-altura: clamp(260px, 55dvh, 440px); }
     #tela-inicio .topo { padding: 16px 40px 12px; }
-    .campo-de-cor span { font-size: calc(var(--capa-altura) * .75); }
+    .campo-de-cor span { left: 40px; right: 40px; font-size: calc(var(--capa-altura) * .75); }
 
     .seta { display: grid; position: absolute; top: calc(50% - 36px); width: 56px; height: 56px; background: rgb(0 0 0 / .5); }
     .seta:disabled { visibility: hidden; }

@@ -282,6 +282,7 @@
         const endereco = Rotas.criar({ tela: TELA.JOGO, id: jogo.id });
         $("tela-inicio").dataset.cor = jogo.cor;
         $("inicio-fantasma").textContent = jogo.nome;
+        ajustarFantasma();
         $("inicio-nome").textContent = jogo.nome;
         $("inicio-detalhes").textContent = detalhesDe(jogo);
         $("inicio-barra").style.width = `${progresso.porcentagem}%`;
@@ -294,6 +295,66 @@
         $("jogo-anterior").disabled = ordem[0] === jogo.id;
         $("jogo-seguinte").disabled = ordem.at(-1) === jogo.id;
     }
+
+    /*
+     * O nome gigante atrás das capas nunca é cortado pela borda: usa o maior tamanho em que cabe
+     * inteiro. Prefere uma linha só, que aparece dos dois lados das capas, e quebra em mais linhas
+     * quando assim ele ficaria pequeno demais. O resultado de cada nome é lembrado, para a rolagem
+     * das capas continuar leve.
+     */
+    const FOLGA_DO_FANTASMA = 16;
+    const MENOR_FANTASMA = 16;
+    const UMA_LINHA_BASTA = 0.5; // fração do tamanho que teria em várias linhas
+    const ajustesDoFantasma = new Map();
+
+    // O maior tamanho em que o nome cabe com estas regras de quebra; 0 se não couber em nenhum
+    function maiorFantasma(texto, altura, quebra) {
+        Object.assign(texto.style, { fontSize: "" }, quebra);
+        const maior = parseFloat(getComputedStyle(texto).fontSize);
+        const cabe = (tamanho) => {
+            texto.style.fontSize = `${tamanho}px`;
+            return texto.scrollWidth <= texto.clientWidth && texto.offsetHeight <= altura;
+        };
+        if (cabe(maior)) return maior;
+        if (!cabe(MENOR_FANTASMA)) return 0;
+        let menor = MENOR_FANTASMA;
+        let limite = maior;
+        while (limite - menor > 1) {
+            const meio = (menor + limite) / 2;
+            if (cabe(meio)) menor = meio;
+            else limite = meio;
+        }
+        return Math.floor(menor);
+    }
+
+    function calcularFantasma(texto, altura) {
+        const umaLinha = { whiteSpace: "nowrap", overflowWrap: "" };
+        const variasLinhas = { whiteSpace: "", overflowWrap: "" };
+        const partida = { whiteSpace: "", overflowWrap: "anywhere" }; // só para uma palavra enorme
+        const uma = maiorFantasma(texto, altura, umaLinha);
+        const varias = maiorFantasma(texto, altura, variasLinhas);
+        if (uma && uma >= varias * UMA_LINHA_BASTA) return { ...umaLinha, fontSize: `${uma}px` };
+        if (varias) return { ...variasLinhas, fontSize: `${varias}px` };
+        return { ...partida, fontSize: `${maiorFantasma(texto, altura, partida) || MENOR_FANTASMA}px` };
+    }
+
+    function ajustarFantasma() {
+        const texto = $("inicio-fantasma");
+        const campo = texto.parentElement;
+        if (!campo.clientWidth) return; // a tela está escondida
+        const chave = `${campo.clientWidth} ${campo.clientHeight} ${texto.textContent}`;
+        if (!ajustesDoFantasma.has(chave)) {
+            ajustesDoFantasma.set(chave, calcularFantasma(texto, campo.clientHeight - texto.offsetTop - FOLGA_DO_FANTASMA));
+        }
+        Object.assign(texto.style, ajustesDoFantasma.get(chave));
+    }
+
+    new ResizeObserver(ajustarFantasma).observe($("inicio-fantasma").parentElement);
+    // Antes de a fonte chegar, as medidas são as da fonte reserva
+    document.fonts.addEventListener("loadingdone", () => {
+        ajustesDoFantasma.clear();
+        ajustarFantasma();
+    });
 
     $("jogo-anterior").addEventListener("click", () => carrossel.irPara(carrossel.indice() - 1));
     $("jogo-seguinte").addEventListener("click", () => carrossel.irPara(carrossel.indice() + 1));
