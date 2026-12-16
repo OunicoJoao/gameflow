@@ -1,0 +1,12 @@
+node_modules/
+
+# Backups exportados pelo app: têm dados pessoais
+gameflow-*.json
+
+# Configurações locais e arquivos do sistema
+.vscode/
+.idea/
+.env*
+*.log
+.DS_Store
+Thumbs.db
