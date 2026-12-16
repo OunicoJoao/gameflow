@@ -9,7 +9,7 @@
 const TelaDlcs = (function () {
     "use strict";
 
-    const { criar: criarElemento, criarIcone, pintar, acertarFilhos, criarMemoria } = Elementos;
+    const { criar: criarElemento, criarIcone, escreverNome, pintar, acertarFilhos, criarMemoria } = Elementos;
 
     const $ = (id) => document.getElementById(id);
 
@@ -32,6 +32,8 @@ const TelaDlcs = (function () {
             const link = criarLink(dlc, "cartao-dlc");
             pintar(link, dlc.cor);
             const textos = criarElemento("span", "cartao-dlc-textos");
+            const nome = criarElemento("strong", "titulo");
+            escreverNome(nome, dlc.nome);
             const progresso = criarElemento("span", "cartao-dlc-progresso");
             const barra = criarElemento("span", "barra");
             const feito = criarElemento("div");
@@ -39,7 +41,7 @@ const TelaDlcs = (function () {
             barra.append(feito);
             progresso.append(barra, criarElemento("span", "", texto));
             textos.append(
-                criarElemento("strong", "titulo", dlc.nome),
+                nome,
                 criarElemento("span", "", Regras.nomeDaSituacao(dlc)),
                 progresso,
                 criarElemento("span", "proximo-rotulo", rotulo),

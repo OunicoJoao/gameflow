@@ -57,6 +57,39 @@ const Elementos = (function () {
     }
 
     /*
+     * Escreve o nome de um jogo em letras grandes sem partir nenhuma palavra: --palavra é a largura
+     * da maior delas, em relação ao tamanho da letra, e o css/style.css diminui a letra até ela caber.
+     */
+    const NOME_LONGO = 18;
+    const larguras = new Map();
+    let regua = null;
+
+    function larguraDaMaiorPalavra(nome) {
+        if (!larguras.has(nome)) {
+            regua ??= document.createElement("canvas").getContext("2d");
+            regua.font = `900 100px ${getComputedStyle(document.documentElement).getPropertyValue("--fonte-titulo")}`;
+            // O navegador também pode quebrar a linha depois de um hífen
+            const palavras = nome.toUpperCase().split(/\s+|(?<=-)/);
+            const maior = Math.max(...palavras.map((palavra) => regua.measureText(palavra).width)) / 100;
+            larguras.set(nome, (maior * 1.02).toFixed(3)); // folga para os arredondamentos
+        }
+        return larguras.get(nome);
+    }
+
+    function escreverNome(elemento, nome) {
+        elemento.textContent = nome;
+        elemento.classList.toggle("longo", nome.length > NOME_LONGO);
+        elemento.classList.add("nome-inteiro");
+        elemento.style.setProperty("--palavra", larguraDaMaiorPalavra(nome));
+    }
+
+    // Antes de a fonte chegar, as medidas são as da fonte reserva
+    document.fonts.addEventListener("loadingdone", () => {
+        larguras.clear();
+        document.querySelectorAll(".nome-inteiro").forEach((elemento) => escreverNome(elemento, elemento.textContent));
+    });
+
+    /*
      * Dá a um elemento, e a tudo dentro dele, a cor de um jogo: pronta ou criada (veja cores.js).
      * As variáveis que muda estão explicadas no começo do css/style.css.
      */
@@ -131,5 +164,5 @@ const Elementos = (function () {
         });
     }
 
-    return Object.freeze({ criar, criarIcone, criarBotao, criarCaixa, pintar, criarOpcoes, acertarFilhos, criarMemoria });
+    return Object.freeze({ criar, criarIcone, criarBotao, criarCaixa, escreverNome, pintar, criarOpcoes, acertarFilhos, criarMemoria });
 })();

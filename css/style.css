@@ -245,14 +245,19 @@ a { color: inherit; }
     padding: 9cqi;
     font-family: var(--fonte-titulo);
     font-weight: 900;
-    font-size: 21cqi;
+    /* A letra diminui até a maior palavra caber inteira (Elementos.escreverNome); 82 é a largura sem as margens */
+    font-size: max(7cqi, min(var(--maior, 21cqi), 82cqi / var(--palavra, 1)));
     line-height: .88;
     text-transform: uppercase;
-    overflow-wrap: anywhere;
+    overflow-wrap: anywhere; /* só para uma palavra enorme */
 }
 
-/* Nome comprido: letra menor, para caber */
-.capa-nome.longo { font-size: 14cqi; }
+/* Nome comprido: letra menor, para caber na altura */
+.capa-nome.longo { --maior: 14cqi; }
+
+/* Os títulos com o nome do jogo seguem a mesma regra, pela largura de quem está em volta */
+.inicio-textos, .faixa-textos, .cartao-dlc-textos { container-type: inline-size; }
+.titulo.nome-inteiro { font-size: max(1.125rem, min(var(--maior), 100cqi / var(--palavra, 1))); }
 
 .capa.abrindo .capa-nome { visibility: hidden; }
 
@@ -402,7 +407,7 @@ a { color: inherit; }
     -webkit-line-clamp: 3;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    font-size: 2.875rem;
+    --maior: 2.875rem;
     line-height: .92;
     text-transform: uppercase;
 }
@@ -454,6 +459,7 @@ a { color: inherit; }
 
 /* No canto de baixo da capa (3:4), longe do título, que costuma ficar em cima */
 .jogo .olho { position: absolute; top: calc(100cqw * 4 / 3 - 54px); right: 8px; background: rgb(14 13 18 / .72); color: #fff; }
+.jogo .capa-nome { padding-bottom: 62px; } /* o nome fica acima do olho */
 .olho[aria-pressed="false"] { color: var(--apoio); }
 .jogo .olho[aria-pressed="false"] { background: rgb(14 13 18 / .88); color: #fff; }
 .escondido .capa { opacity: .38; }
@@ -546,7 +552,7 @@ a { color: inherit; }
 .faixa .barra { background: var(--trilho); }
 /* No fundo claro, a barra clara do destaque não apareceria */
 .faixa[data-tom="claro"] .barra div, [data-tom="claro"] .faixa .barra div { background: var(--sobre-cor); }
-.faixa .titulo { font-size: 2.25rem; line-height: .9; text-transform: uppercase; }
+.faixa .titulo { --maior: 2.25rem; line-height: .9; text-transform: uppercase; }
 .faixa-textos p { margin-top: 5px; font-size: .9375rem; }
 
 .faixa-textos p { display: flex; align-items: center; gap: 8px; }
@@ -596,6 +602,7 @@ a { color: inherit; }
 }
 
 .selo .icone { width: 16px; height: 16px; }
+.faixa-capa .capa-nome { padding-bottom: 30px; } /* o nome fica acima do lápis */
 
 .faixa-progresso { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; font-weight: 700; }
 
@@ -1011,7 +1018,7 @@ a.nova-secao .icone { width: 20px; height: 20px; }
 .cartao-dlc > .capa { flex: none; width: 108px; border-radius: 16px; background: var(--veu); box-shadow: 0 10px 18px rgb(0 0 0 / .35); }
 .cartao-dlc-textos { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .cartao-dlc-textos > * { display: block; }
-.cartao-dlc .titulo { font-size: 2.125rem; line-height: .9; text-transform: uppercase; }
+.cartao-dlc .titulo { --maior: 2.125rem; line-height: .9; text-transform: uppercase; }
 .cartao-dlc .titulo + span { margin-top: 5px; font-size: .9375rem; }
 .cartao-dlc .cartao-dlc-progresso { display: flex; align-items: center; gap: 10px; margin: 10px 0 8px; font-weight: 700; white-space: nowrap; }
 .cartao-dlc .barra { display: block; background: var(--trilho); }
@@ -1429,7 +1436,9 @@ a.nova-secao .icone { width: 20px; height: 20px; }
     .faixa-capa { grid-row: 2; width: 186px; border-radius: 18px; }
     .faixa-capa .capa { border-radius: 18px; box-shadow: 0 14px 24px rgb(0 0 0 / .35); }
     .selo { right: -8px; bottom: -8px; width: 44px; height: 44px; }
-    .faixa .titulo { font-size: 3rem; line-height: .88; }
+    .faixa-capa .capa-nome { padding-bottom: 42px; }
+    .faixa .titulo { --maior: 3rem; line-height: .88; }
+    .faixa-textos { width: 100%; }
     .faixa-progresso { width: 100%; }
     .guia { min-height: 100dvh; padding: 0 clamp(20px, 3vw, 40px); }
     .indice { margin: 0; padding: 20px 0 10px; }
@@ -1477,7 +1486,7 @@ a.nova-secao .icone { width: 20px; height: 20px; }
     .inicio-jogo { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 48px; max-width: 1080px; padding: 0 40px 24px; }
     .inicio-textos { text-align: left; }
     .inicio-dlcs { margin-inline: 0; padding: 0; }
-    .inicio-textos .titulo { font-size: 4.25rem; }
+    .inicio-textos .titulo { --maior: 4.25rem; }
 }
 
 @media (min-width: 1400px) {

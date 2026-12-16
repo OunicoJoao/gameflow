@@ -9,10 +9,9 @@
     "use strict";
 
     const { TELA } = Rotas;
-    const { criar, criarOpcoes, criarBotao, pintar } = Elementos;
+    const { criar, criarOpcoes, criarBotao, escreverNome, pintar } = Elementos;
     const TEMPO_DO_AVISO = 10000;
     const ESPERA_DO_ENDERECO = 400;
-    const NOME_LONGO = 18;
 
     const $ = (id) => document.getElementById(id);
 
@@ -217,11 +216,6 @@
 
     // ---------- Desenho das telas ----------
 
-    function escreverNome(elemento, nome) {
-        elemento.textContent = nome;
-        elemento.classList.toggle("longo", nome.length > NOME_LONGO);
-    }
-
     // A capa com o nome aparece se não houver imagem ou se ela não abrir
     function criarCapa(jogo) {
         const capa = criar("span", "capa");
@@ -325,7 +319,7 @@
         pintar($("tela-inicio"), jogo.cor);
         $("inicio-fantasma").textContent = jogo.nome;
         ajustarFantasma();
-        $("inicio-nome").textContent = jogo.nome;
+        escreverNome($("inicio-nome"), jogo.nome);
         $("inicio-detalhes").textContent = detalhesDe(jogo);
         $("inicio-barra").style.width = `${progresso.porcentagem}%`;
         $("inicio-conta").textContent = progresso.texto;
@@ -477,7 +471,7 @@
         const progresso = Regras.progresso(jogo);
         const pai = jogo.dlcDe ? acharJogo(jogo.dlcDe) : null;
         pintar($("tela-jogo"), jogo.cor);
-        $("jogo-nome").textContent = jogo.nome;
+        escreverNome($("jogo-nome"), jogo.nome);
         $("jogo-detalhes").textContent = detalhesDe(jogo);
         $("jogo-editar").href = Rotas.criar({ tela: TELA.EDITAR, id: jogo.id });
         $("jogo-editar").setAttribute("aria-label", pai ? "Editar DLC" : "Editar jogo");
